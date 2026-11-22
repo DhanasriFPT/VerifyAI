@@ -1,0 +1,124 @@
+"""Application settings, loaded from environment variables (prefix ``VERIFYAI_``)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import AliasChoices, Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="VERIFYAI_", env_file=".env", env_file_encoding="utf-8", extra="ignore"
+    )
+
+    environment: Literal["development", "test", "production"] = "development"
+    log_level: str = "INFO"
+    log_json: bool = True
+
+    database_url: SecretStr
+    migration_database_url: SecretStr | None = None
+
+    session_cookie_name: str = "verifyai_session"
+    csrf_cookie_name: str = "verifyai_csrf"
+    csrf_header_name: str = "X-CSRF-Token"
+    cookie_secure: bool = True
+    session_idle_timeout_minutes: int = Field(default=30, ge=5, le=240)
+    session_absolute_timeout_hours: int = Field(default=8, ge=1, le=24)
+
+    login_max_failures: int = Field(default=5, ge=3, le=20)
+    login_lockout_minutes: int = Field(default=15, ge=1, le=1440)
+    login_ip_max_attempts: int = Field(default=20, ge=5)
+    login_ip_window_seconds: int = Field(default=300, ge=60)
+
+    # Organization self-registration, staff invitations and password reset.
+    registration_ip_max_attempts: int = Field(default=10, ge=1)
+    registration_ip_window_seconds: int = Field(default=3600, ge=60)
+    staff_invitation_ttl_hours: int = Field(default=72, ge=1, le=336)
+    password_reset_ttl_minutes: int = Field(default=30, ge=5, le=240)
+    # Shared by forgot-password, reset-password and invitation acceptance (per client IP).
+    account_token_ip_max_attempts: int = Field(default=10, ge=1)
+    account_token_ip_window_seconds: int = Field(default=900, ge=60)
+
+    ai_provider: Literal["mock", "real"] = "mock"
+
+    # Candidate invitations
+    public_app_url: str = "http://127.0.0.1:5173"
+    # How long a candidate invitation link stays valid (emailed and manually shared links).
+    # VERIFYAI_CANDIDATE_INVITE_EXPIRY_HOURS (preferred) or VERIFYAI_INVITATION_TTL_HOURS.
+    invitation_ttl_hours: int = Field(
+        default=168,
+        ge=1,
+        le=720,
+        validation_alias=AliasChoices(
+            "VERIFYAI_CANDIDATE_INVITE_EXPIRY_HOURS",
+            "VERIFYAI_INVITATION_TTL_HOURS",
+            "invitation_ttl_hours",
+        ),
+    )
+    # "file" writes messages to a local dev mailbox; "memory" is for tests; "smtp" delivers email
+    # (the only option allowed in production).
+    notifier: Literal["file", "memory", "smtp"] = "file"
+    dev_mailbox_dir: str = "storage/dev-mailbox"
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_from: str | None = None
+    smtp_timeout_seconds: float = Field(default=30, gt=0, le=300)
+
+    # Candidate portal sessions (separate cookies from staff sessions, scoped to one case).
+    candidate_session_cookie_name: str = "verifyai_candidate_session"
+    candidate_csrf_cookie_name: str = "verifyai_candidate_csrf"
+    candidate_session_idle_timeout_minutes: int = Field(default=30, ge=5, le=240)
+    candidate_session_absolute_timeout_hours: int = Field(default=12, ge=1, le=72)
+    invitation_accept_ip_max_attempts: int = Field(default=20, ge=5)
+    invitation_accept_ip_window_seconds: int = Field(default=300, ge=60)
+
+    # Candidate documents. Files are AES-256-GCM encrypted before they reach storage; the key is
+    # 32 random bytes, URL-safe base64 encoded (python -m verifyai.cli generate-document-key).
+    document_storage_dir: str = "storage/documents"
+    document_encryption_key: SecretStr | None = None
+    document_max_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=25 * 1024 * 1024)
+    documents_per_case_limit: int = Field(default=40, ge=1, le=200)
+    versions_per_document_limit: int = Field(default=10, ge=1, le=50)
+    # "dev" is a signature scanner for development/tests only (detects the EICAR test file).
+    # "clamd" streams every upload to a ClamAV daemon (the only option allowed in production).
+    malware_scanner: Literal["dev", "clamd"] = "dev"
+    clamd_host: str = "127.0.0.1"
+    clamd_port: int = Field(default=3310, ge=1, le=65535)
+    clamd_timeout_seconds: float = Field(default=60, gt=0, le=600)
+
+    # Image OCR for photos, scans and scanned PDFs: "rapidocr" (local, default) or "none".
+    image_ocr: Literal["rapidocr", "none"] = "rapidocr"
+
+    # Document intelligence: process a case in the API process right after the candidate submits.
+    # Set false when a separate worker runs `python -m verifyai.cli process-documents`.
+    process_documents_inline: bool = True
+    # Case assistant: questions per user per window (in-process limiter, see core.rate_limit).
+    assistant_max_questions: int = Field(default=30, ge=1, le=1000)
+    assistant_window_seconds: int = Field(default=300, ge=10)
+
+    @model_validator(mode="after")
+    def _production_guards(self) -> Settings:
+        if self.environment != "production":
+            return self
+        if not self.cookie_secure:
+            raise ValueError("VERIFYAI_COOKIE_SECURE must be true in production")
+        if self.malware_scanner != "clamd":
+            raise ValueError("VERIFYAI_MALWARE_SCANNER must be 'clamd' in production")
+        if self.notifier != "smtp":
+            raise ValueError("VERIFYAI_NOTIFIER must be 'smtp' in production")
+        if not self.smtp_host or not self.smtp_from:
+            raise ValueError("VERIFYAI_SMTP_HOST and VERIFYAI_SMTP_FROM are required in production")
+        if self.smtp_security == "none":
+            raise ValueError("VERIFYAI_SMTP_SECURITY must be 'starttls' or 'ssl' in production")
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # values come from the environment / backend/.env
