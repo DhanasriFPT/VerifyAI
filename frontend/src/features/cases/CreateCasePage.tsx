@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Alert, Button, Card, ErrorState, Input, LoadingState, PageHeader, Select } from '../../design-system';
+import { Alert, Button, Card, ErrorState, Input, LoadingState, PageHeader, Select, useToast } from '../../design-system';
 import { isoDateFromToday } from '../../lib/format';
 import { fieldErrors, problemMessage } from '../../lib/problems';
 import { useMe } from '../auth/useAuth';
@@ -14,6 +14,7 @@ const DEFAULT_EVIDENCE: EvidenceType[] = ['IDENTITY_DOCUMENT', 'EXPERIENCE_LETTE
 export function CreateCasePage() {
   const me = useMe().data;
   const navigate = useNavigate();
+  const toast = useToast();
   const [params] = useSearchParams();
   const options = useCaseOptions();
   const candidates = useCandidates('');
@@ -54,7 +55,12 @@ export function CreateCasePage() {
         assigned_hr_id: effectiveHr,
         due_date: dueDate,
       },
-      { onSuccess: (c) => navigate(`/cases/${c.id}`, { replace: true }) },
+      {
+        onSuccess: (c) => {
+          toast.success('BGV case created', `${c.case_reference} for ${c.candidate.full_name}`);
+          navigate(`/cases/${c.id}`, { replace: true });
+        },
+      },
     );
   };
 

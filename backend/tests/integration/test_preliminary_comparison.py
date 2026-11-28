@@ -148,6 +148,15 @@ def test_differences_are_reported_with_evidence(case_ready, make_client, owner_e
     assert doc_ref["document_id"] == letter["document"]["id"]
     assert doc_ref["field_id"] == by_name(letter)["designation"]["id"]
     assert rows_of(view, "employment")["designation"]["result"] == "REVIEW_REQUIRED"
+    # Deterministic assessment (cross-document rules): severity, action, values, sources.
+    assert designation["severity"] == "LOW"
+    assert designation["recommended_action"] == "MANUAL_REVIEW_REQUIRED"
+    details = designation["details"]
+    assert details["compared"] == "DECLARED_VS_DOCUMENT" and details["result"] == "MISMATCH"
+    assert details["left"]["value"] == "Software Engineer"
+    assert details["right"]["value"] == "Senior Software Engineer"
+    assert details["sources"][0]["document_id"] == letter["document"]["id"]
+    assert found["INSTITUTION_MISMATCH"]["severity"] == "MEDIUM"
 
     # Every stored discrepancy references evidence.
     with Session(owner_engine) as db:

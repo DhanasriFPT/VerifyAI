@@ -80,6 +80,10 @@ class Discrepancy(UUIDPrimaryKey, Base):
             "jsonb_typeof(evidence) = 'array' AND jsonb_array_length(evidence) >= 1",
             name="evidence_required",
         ),
+        CheckConstraint(
+            "severity IS NULL OR severity IN ('INFORMATIONAL', 'LOW', 'MEDIUM', 'HIGH')",
+            name="severity",
+        ),
         UniqueConstraint("run_id", "position"),
     )
 
@@ -102,6 +106,10 @@ class Discrepancy(UUIDPrimaryKey, Base):
     title: Mapped[str] = mapped_column(Text, nullable=False)
     explanation: Mapped[str] = mapped_column(Text, nullable=False)
     evidence: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    # Deterministic assessment (enrichment.py); NULL for runs made before it existed.
+    severity: Mapped[str | None] = mapped_column(String(16))
+    recommended_action: Mapped[str | None] = mapped_column(String(40))
+    details: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), nullable=False
     )

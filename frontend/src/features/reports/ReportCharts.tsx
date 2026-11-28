@@ -10,11 +10,6 @@ import type { FindingTypeCount, ReportsSummary } from './api';
  */
 
 const OUTCOMES: PreliminaryOutcome[] = ['NO_MISMATCH_DETECTED', 'REVIEW_REQUIRED', 'INCOMPLETE'];
-const OUTCOME_KEYS: Record<PreliminaryOutcome, keyof ReportsSummary> = {
-  NO_MISMATCH_DETECTED: 'no_mismatch_detected',
-  REVIEW_REQUIRED: 'review_required',
-  INCOMPLETE: 'incomplete',
-};
 const STROKE: Record<PreliminaryOutcome, string> = {
   NO_MISMATCH_DETECTED: 'stroke-status-ok',
   REVIEW_REQUIRED: 'stroke-status-review',
@@ -35,32 +30,56 @@ function Tooltip({ text, below = false }: { text: string | null; below?: boolean
   );
 }
 
-/** Donut: share of reports by preliminary outcome, total in the centre. */
+/** Reports page: share of reports by outcome, with approval counts. */
 export function OutcomeDonut({ summary }: { summary: ReportsSummary }) {
+  return (
+    <OutcomeDonutChart
+      counts={{
+        NO_MISMATCH_DETECTED: summary.no_mismatch_detected,
+        REVIEW_REQUIRED: summary.review_required,
+        INCOMPLETE: summary.incomplete,
+      }}
+      noun="report"
+      subtitle={`${summary.reports} report${summary.reports === 1 ? '' : 's'} · ${summary.approved} approved · ${summary.awaiting_approval} awaiting analyst approval`}
+    />
+  );
+}
+
+/** Donut: share by preliminary outcome, total in the centre (reports or cases). */
+export function OutcomeDonutChart({
+  counts,
+  noun,
+  title = 'Outcome distribution',
+  subtitle,
+}: {
+  counts: Record<PreliminaryOutcome, number>;
+  noun: 'report' | 'case';
+  title?: string;
+  subtitle?: string;
+}) {
   const [hover, setHover] = useState<PreliminaryOutcome | null>(null);
-  const total = summary.reports;
+  const total = OUTCOMES.reduce((sum, o) => sum + counts[o], 0);
+  const plural = (n: number) => `${noun}${n === 1 ? '' : 's'}`;
+  const Noun = `${noun[0]?.toUpperCase()}${noun.slice(1)}s`;
   const size = 180;
   const stroke = 26;
   const r = (size - stroke - 6) / 2; // room for the enlarged hover ring
   const circumference = 2 * Math.PI * r;
   const gap = 2; // surface gap between segments (px along the ring)
-  const parts = OUTCOMES.map((o) => ({ o, n: summary[OUTCOME_KEYS[o]] as number })).filter((p) => p.n > 0);
+  const parts = OUTCOMES.map((o) => ({ o, n: counts[o] })).filter((p) => p.n > 0);
   let offset = 0;
   const label = (o: PreliminaryOutcome, n: number) =>
-    `${PRELIMINARY_STATUS_PRESENTATION[o].label}: ${n} report${n === 1 ? '' : 's'} (${pct(n, total)}%)`;
-  const summaryText = OUTCOMES.map((o) => label(o, summary[OUTCOME_KEYS[o]] as number)).join('; ');
+    `${PRELIMINARY_STATUS_PRESENTATION[o].label}: ${n} ${plural(n)} (${pct(n, total)}%)`;
+  const summaryText = OUTCOMES.map((o) => label(o, counts[o])).join('; ');
 
   return (
     <Card>
-      <h2 className="mb-1 text-card-title text-ink">Outcome distribution</h2>
-      <p className="mb-4 text-meta text-ink-secondary">
-        {total} report{total === 1 ? '' : 's'} · {summary.approved} approved · {summary.awaiting_approval} awaiting
-        analyst approval
-      </p>
+      <h2 className="mb-1 text-card-title text-ink">{title}</h2>
+      <p className="mb-4 text-meta text-ink-secondary">{subtitle ?? `${total} ${plural(total)}`}</p>
       <div className="flex flex-wrap items-center gap-6">
         <div className="relative mx-auto shrink-0">
-          <Tooltip below text={hover ? label(hover, summary[OUTCOME_KEYS[hover]] as number) : null} />
-          <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`Reports by outcome. ${summaryText}`}>
+          <Tooltip below text={hover ? label(hover, counts[hover]) : null} />
+          <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${Noun} by outcome. ${summaryText}`}>
             <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-canvas" />
             <g transform={`rotate(-90 ${size / 2} ${size / 2})`}>
               {parts.map(({ o, n }) => {
@@ -91,13 +110,13 @@ export function OutcomeDonut({ summary }: { summary: ReportsSummary }) {
               {total}
             </text>
             <text x="50%" y="62%" textAnchor="middle" className="pointer-events-none fill-ink-secondary text-meta" aria-hidden="true">
-              reports
+              {plural(total)}
             </text>
           </svg>
         </div>
-        <ul className="flex min-w-[220px] flex-1 flex-col gap-3" aria-label="Reports by preliminary outcome">
+        <ul className="flex min-w-[220px] flex-1 flex-col gap-3" aria-label={`${Noun} by preliminary outcome`}>
           {OUTCOMES.map((o) => {
-            const n = summary[OUTCOME_KEYS[o]] as number;
+            const n = counts[o];
             return (
               <li
                 key={o}

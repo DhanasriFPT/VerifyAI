@@ -103,22 +103,22 @@ describe('Final dashboard', () => {
       signedInAs(ME_ANALYST, { '/dashboard/overview': { status: 200, body: OVERVIEW } });
       return renderWithProviders(<main><DashboardPage /></main>);
     })();
-    for (const label of ['Total Cases', 'Awaiting Consent', 'Awaiting Documents', 'AI Processing', 'Extraction Review', 'Review Required', 'Clarification Pending', 'Ready for Human Verification', 'Completed Preliminary Reviews']) {
-      expect(await screen.findByText(label)).toBeInTheDocument();
+    for (const label of ['Total cases', 'Processing', 'No mismatch detected', 'Review required', 'Incomplete', 'Documents requiring review']) {
+      expect((await screen.findAllByText(label)).length).toBeGreaterThan(0);
     }
-    for (const title of ['Recent cases', 'Open discrepancies', 'Document quality issues', 'Processing status', 'Analyst queues']) {
+    for (const title of ['Your next actions', 'Cases requiring attention', 'Recently updated cases', 'Open findings', 'Document analysis', 'Recent reviewer activity']) {
       expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument();
     }
-    expect(screen.getByRole('link', { name: 'BGV-2026-00070 · Payslip' })).toHaveAttribute('href', '/cases/c1/documents/doc1/review');
-    expect(within(screen.getByRole('list', { name: 'Open discrepancies by type' })).getByText('UAN/EPFO period mismatch')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'BGV-2026-00070 · Payslip' })).toHaveAttribute('href', '/cases/c1/documents/doc1/review');
+    expect(within(screen.getByRole('list', { name: 'Open findings by type' })).getByText('UAN/EPFO period mismatch')).toBeInTheDocument();
     expect(await axeViolations(container)).toEqual([]);
   });
 
   it('HR sees only the panels the API returns', async () => {
     signedInAs(ME_HR, { '/dashboard/overview': { status: 200, body: { ...OVERVIEW, document_quality: null, open_discrepancies: null, processing_status: null } } });
     renderWithProviders(<main><DashboardPage /></main>);
-    expect(await screen.findByRole('heading', { name: 'Recent cases' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Open discrepancies' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Processing status' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Recently updated cases' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Open findings' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Document analysis' })).not.toBeInTheDocument();
   });
 });

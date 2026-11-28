@@ -403,6 +403,59 @@ class CompositeOcrEngine(OcrEngine):
         return result
 
 
-def build_image_ocr(kind: str) -> OcrEngine:
-    """``rapidocr`` (default) or ``none`` (images reported as unsupported)."""
+class TesseractOcrEngine(RapidOcrEngine):
+    """Local Tesseract OCR (Apache-2.0), run as a separate program: fixed arguments, no shell,
+    the image on stdin (never written to disk) and a timeout. Reuses the image decoding,
+    scanned-PDF rendering and line grouping of the RapidOCR engine."""
+
+    def __init__(self, path: str = "tesseract", timeout: float = 60) -> None:
+        import shutil
+        import subprocess
+
+        self._subprocess = subprocess
+        self.exe = shutil.which(path)
+        if self.exe is None:
+            raise RuntimeError("Tesseract is not installed (set VERIFYAI_IMAGE_OCR=rapidocr).")
+        self.timeout = timeout
+        out = subprocess.run(  # noqa: S603 - fixed arguments, no shell
+            [self.exe, "--version"], capture_output=True, timeout=timeout, check=False
+        )
+        first = (out.stdout or out.stderr).decode(errors="replace").splitlines()[:1]
+        self.name = f"tesseract/{first[0].split()[-1] if first else 'unknown'}"
+        self._lock = threading.Lock()
+
+    def read_image(self, image: Any, page_no: int = 1) -> OcrPage:
+        width, height = image.size
+        buf = io.BytesIO()
+        image.save(buf, "PNG")
+        out = self._subprocess.run(
+            [self.exe or "tesseract", "stdin", "stdout", "--psm", "3", "tsv"],
+            input=buf.getvalue(), capture_output=True, timeout=self.timeout, check=False,
+        )  # fmt: skip
+        if out.returncode != 0:
+            raise RuntimeError("tesseract failed")
+        boxes: list[TextBox] = []
+        for row in out.stdout.decode("utf-8", "replace").splitlines()[1:]:
+            cols = row.split("\t")
+            if len(cols) < 12 or cols[0] != "5" or not cols[11].strip():
+                continue  # level 5 = word
+            left, top, w, h = (float(v) for v in cols[6:10])
+            conf = max(0.0, float(cols[10])) / 100
+            pts = ((left, top), (left + w, top), (left + w, top + h), (left, top + h))
+            boxes.append(TextBox(pts, cols[11].strip(), conf))
+        lines = group_lines(boxes, width, height)
+        text = "\n".join(line.text for line in lines)
+        weights = [max(len(line.text), 1) for line in lines]
+        conf = (
+            round(sum(line.confidence * w for line, w in zip(lines, weights, strict=True))
+                  / sum(weights), 3)
+            if lines else 0.0
+        )  # fmt: skip
+        return OcrPage(page_no, lines, detect_language(text), conf, float(width), float(height))
+
+
+def build_image_ocr(kind: str, tesseract_path: str = "tesseract") -> OcrEngine:
+    """``rapidocr`` (default), ``tesseract`` (if installed) or ``none`` (images unsupported)."""
+    if kind == "tesseract":
+        return TesseractOcrEngine(tesseract_path)
     return RapidOcrEngine() if kind == "rapidocr" else UnconfiguredImageOcrEngine()

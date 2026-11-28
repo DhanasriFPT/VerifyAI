@@ -71,6 +71,33 @@ class ClamdScanner(MalwareScanner):
     def __init__(self, host: str, port: int, timeout: float) -> None:
         self.host, self.port, self.timeout = host, port, timeout
         self.engine = "clamd"
+        self._described: str | None = None
+
+    def describe(self) -> str:
+        """Engine and signature-database version, e.g. "ClamAV 1.4.1 sigs 27470 (Tue Nov 18
+        2026)". Recorded with every scan; falls back to "clamd" if the version is unavailable."""
+        if self._described is None:
+            try:
+                with socket.create_connection((self.host, self.port), timeout=self.timeout) as s:
+                    s.sendall(b"zVERSION\0")
+                    reply = b""
+                    while not reply.endswith(b"\0"):
+                        part = s.recv(4096)
+                        if not part:
+                            break
+                        reply += part
+                text = reply.rstrip(b"\0").decode("utf-8", "replace").strip()
+                engine, _, rest = text.partition("/")
+                db_version, _, db_date = rest.partition("/")
+                label = engine or "clamd"
+                if db_version:
+                    label += f" sigs {db_version}"
+                if db_date:
+                    label += f" ({db_date})"
+                self._described = label[:64]
+            except OSError:
+                return "clamd"
+        return self._described
 
     def scan(self, data: bytes) -> ScanResult:
         try:
@@ -91,10 +118,10 @@ class ClamdScanner(MalwareScanner):
         answer = reply.rstrip(b"\0").decode("utf-8", "replace").strip()
         # "stream: OK" | "stream: <signature> FOUND" | "<reason> ERROR"
         if answer == "stream: OK":
-            return ScanResult(ScanVerdict.CLEAN, self.engine)
+            return ScanResult(ScanVerdict.CLEAN, self.describe())
         if answer.startswith("stream: ") and answer.endswith(" FOUND"):
             signature = answer[len("stream: ") : -len(" FOUND")].strip()[:120]
-            return ScanResult(ScanVerdict.INFECTED, self.engine, signature or "unknown")
+            return ScanResult(ScanVerdict.INFECTED, self.describe(), signature or "unknown")
         raise ScannerUnavailableError("clamd did not return a clear verdict")
 
 

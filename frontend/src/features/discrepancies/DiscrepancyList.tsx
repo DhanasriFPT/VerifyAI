@@ -1,3 +1,4 @@
+import { RuleAssessment, SeverityBadge } from './RuleAssessment';
 import { FileText, ListChecks, MessageSquare, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -131,11 +132,13 @@ export function DiscrepancyList({
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    <SeverityBadge severity={d.severity} />
                     <StatusBadge tone={impact.tone} label={impact.label} />
                     {state && <StatusBadge tone={state.tone} label={state.label} />}
                   </div>
                 </header>
                 <p className="mt-3 text-body text-ink">{d.explanation}</p>
+                <RuleAssessment d={d} />
                 {r?.explanation && (
                   <div className="mt-3">
                     <ExplanationBlock explanation={r.explanation} />

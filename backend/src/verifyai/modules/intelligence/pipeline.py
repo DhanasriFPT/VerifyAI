@@ -40,6 +40,8 @@ class ProcessingDeps:
     sessionmaker: sessionmaker[Session]
     analyzer: DocumentAnalyzer
     storage: DocumentStorage
+    # Screening settings (trust store, page limits); None = the process settings.
+    screening: dict[str, Any] | None = None
 
 
 class _ConsentWithdrawnError(Exception):
@@ -157,6 +159,33 @@ def _persist(
     return analysis
 
 
+def _screen(
+    db: Session,
+    deps: ProcessingDeps,
+    data: bytes | None,
+    doc: CandidateDocument,
+    version: DocumentVersion,
+) -> None:
+    """Local document screening after reading. A screening error never fails the analysis."""
+    from verifyai.core.config import get_settings
+    from verifyai.modules.screening.domain import RunTrigger
+    from verifyai.modules.screening.service import screen_version, screening_options
+
+    try:
+        with db.begin_nested():
+            screen_version(
+                db,
+                data,
+                doc,
+                version,
+                RunTrigger.PROCESSING,
+                storage=deps.storage,
+                **(deps.screening or screening_options(get_settings())),
+            )
+    except Exception:
+        logger.exception("document_screening_failed")
+
+
 def _analyze_case(deps: ProcessingDeps, db: Session, case: BgvCase) -> dict[str, int]:
     summary = {"documents": 0, "failed": 0, "fields": 0, "fields_found": 0}
     for doc, version in _pending_versions(db, case.id):
@@ -171,6 +200,7 @@ def _analyze_case(deps: ProcessingDeps, db: Session, case: BgvCase) -> dict[str,
                 data, version.content_type, EvidenceType(doc.document_type)
             )
             analysis = _persist(db, doc, version, result)
+            _screen(db, deps, data, doc, version)
             found = sum(1 for f in result.fields if f.value is not None)
             details: dict[str, Any] = {
                 "version_id": str(version.id), "status": result.status.value,
@@ -187,6 +217,7 @@ def _analyze_case(deps: ProcessingDeps, db: Session, case: BgvCase) -> dict[str,
             analysis = _failed(doc, version, "stored_file_unreadable")
             db.add(analysis)
             db.flush()
+            _screen(db, deps, None, doc, version)
             details = {
                 "version_id": str(version.id),
                 "status": "FAILED",

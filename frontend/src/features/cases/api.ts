@@ -95,6 +95,9 @@ export interface StaffDocumentVersion {
   size_bytes: number;
   sha256: string;
   scan_status: string;
+  /** Scanner that checked the file; dev-signature-scanner/* is a development stand-in only. */
+  scan_engine?: string | null;
+  scanned_at?: string | null;
   uploaded_at: string;
   uploaded_by_type: string;
 }
@@ -199,10 +202,21 @@ export interface CaseCreateInput {
   assigned_hr_id: string | null;
 }
 
-export function useCases(filters: { status?: string; q?: string }) {
+export interface CaseFilters {
+  /** One status or several (any of). */
+  status?: string | string[];
+  /** Preliminary outcome(s); NOT_STARTED = no outcome yet. */
+  outcome?: string[];
+  q?: string;
+  assignedToMe?: boolean;
+}
+
+export function useCases(filters: CaseFilters) {
   const params = new URLSearchParams({ limit: '100' });
-  if (filters.status) params.set('status', filters.status);
+  for (const st of ([] as string[]).concat(filters.status ?? [])) params.append('status', st);
+  for (const o of filters.outcome ?? []) params.append('outcome', o);
   if (filters.q) params.set('q', filters.q);
+  if (filters.assignedToMe) params.set('assigned_to_me', 'true');
   return useQuery({
     queryKey: ['cases', 'list', filters],
     queryFn: ({ signal }) =>

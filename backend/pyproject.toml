@@ -22,6 +22,9 @@ dependencies = [
     "pypdfium2>=4.30",
     "Pillow>=10.1",
     "numpy>=1.26",
+    # PDF digital-signature validation, offline with a local trust store (MIT; Phase 4).
+    "pyhanko>=0.38,<0.39",
+    "zxing-cpp>=3.2,<3.3",
 ]
 
 [project.optional-dependencies]
@@ -63,7 +66,7 @@ mypy_path = "src"
 packages = ["verifyai"]
 
 [[tool.mypy.overrides]]
-module = ["argon2.*", "pypdfium2.*", "rapidocr.*"]
+module = ["argon2.*", "pypdfium2.*", "rapidocr.*", "asn1crypto.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

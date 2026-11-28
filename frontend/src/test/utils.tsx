@@ -42,7 +42,7 @@ export async function axeViolations(container: Element) {
 const ALL_PERMISSIONS = [
   'staff_portal:access', 'dashboard:view', 'queues:view', 'candidates:read', 'candidates:manage',
   'cases:read', 'cases:manage', 'documents:read', 'reviews:read', 'reviews:manage', 'discrepancies:read', 'assistant:use', 'reports:read',
-  'users:read', 'users:manage', 'audit:read',
+  'users:read', 'users:manage', 'audit:read', 'templates:read', 'templates:manage',
 ];
 
 const base = { organization: { id: 'o1', name: 'Demo Tenant (Synthetic)' } };
@@ -71,6 +71,7 @@ export const ME_ANALYST = {
   permissions: [
     'staff_portal:access', 'dashboard:view', 'queues:view', 'candidates:read', 'cases:read',
     'documents:read', 'reviews:read', 'reviews:manage', 'discrepancies:read', 'assistant:use', 'reports:read',
+    'templates:read', 'templates:manage',
   ],
 };
 
@@ -80,7 +81,7 @@ export const ME_AUDITOR = {
   roles: ['AUDITOR'],
   permissions: [
     'staff_portal:access', 'dashboard:view', 'cases:read', 'documents:read', 'discrepancies:read',
-    'reports:read', 'audit:read',
+    'reports:read', 'audit:read', 'templates:read',
   ],
 };
 
@@ -94,6 +95,9 @@ export const SUMMARY = {
   clarification_pending: 1,
   ready_for_human_verification: 1,
   completed_preliminary_reviews: 1,
+  no_mismatch_detected: 4,
+  incomplete: 2,
+  documents_requiring_review: 5,
 };
 
 export const EMPTY_QUEUES = { my_queue: [], unassigned: [], awaiting_candidate: [] };

@@ -1,29 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Link2, RefreshCw, ShieldOff } from 'lucide-react';
 import { useState } from 'react';
-import { Alert, Button, DetailList, LoadingState, Modal, StatusBadge, type StatusTone } from '../../../design-system';
+import { Alert, Button, DetailList, LoadingState, Modal, StatusBadge, useToast, type StatusTone } from '../../../design-system';
 import { apiFetch, ApiError } from '../../../lib/api';
 import { formatDateTime } from '../../../lib/format';
 import { problemMessage } from '../../../lib/problems';
+import { useInvitationLink, type InvitationLink, type LinkStatus } from './invitation';
 import { Block } from './shared';
-
-export type LinkStatus = 'NONE' | 'ACTIVE' | 'USED' | 'EXPIRED' | 'REVOKED';
-
-/** Mirrors backend InvitationLinkOut (modules/cases/invitation_links.py). */
-export interface InvitationLink {
-  case_id: string;
-  status: LinkStatus;
-  channel: 'MANUAL' | 'EMAIL' | null;
-  invitation_url: string | null;
-  created_at: string | null;
-  created_by_name: string | null;
-  expires_at: string | null;
-  used_at: string | null;
-  revoked_at: string | null;
-  expiry_hours: number;
-  can_manage: boolean;
-  can_generate: boolean;
-}
 
 const STATUS: Record<LinkStatus, { tone: StatusTone; label: string }> = {
   NONE: { tone: 'neutral', label: 'No link generated' },
@@ -36,14 +19,6 @@ const STATUS: Record<LinkStatus, { tone: StatusTone; label: string }> = {
 function expiryText(hours: number): string {
   if (hours % 24 === 0) return `${hours / 24} day${hours === 24 ? '' : 's'}`;
   return `${hours} hour${hours === 1 ? '' : 's'}`;
-}
-
-function useInvitationLink(caseId: string) {
-  return useQuery({
-    queryKey: ['cases', 'invitation-link', caseId],
-    queryFn: ({ signal }) => apiFetch<InvitationLink>(`/cases/${caseId}/invitation-link`, { signal }),
-    retry: false,
-  });
 }
 
 function useLinkCommand(caseId: string, action: '' | 'regenerate' | 'revoke') {
@@ -80,6 +55,7 @@ export function CandidateLinkCard({ caseId }: { caseId: string }) {
   const regenerate = useLinkCommand(caseId, 'regenerate');
   const revoke = useLinkCommand(caseId, 'revoke');
   const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
+  const toast = useToast();
   const [confirm, setConfirm] = useState<'regenerate' | 'revoke' | null>(null);
 
   // Not a case this user manages (or no permission): the card is not shown.
@@ -167,7 +143,7 @@ export function CandidateLinkCard({ caseId }: { caseId: string }) {
           {data.can_manage && (
             <div className="flex flex-wrap gap-2">
               {(!active || data.channel === 'EMAIL') && data.can_generate && (
-                <Button loading={generate.isPending} disabled={busy} onClick={() => generate.mutate()}>
+                <Button loading={generate.isPending} disabled={busy} onClick={() => generate.mutate(undefined, { onSuccess: () => toast.success('Candidate link ready', 'Copy it and share it with the candidate.') })}>
                   <Link2 aria-hidden="true" width={16} height={16} />
                   Generate Candidate Link
                 </Button>
@@ -207,7 +183,12 @@ export function CandidateLinkCard({ caseId }: { caseId: string }) {
               loading={confirm === 'revoke' ? revoke.isPending : regenerate.isPending}
               onClick={() => {
                 const cmd = confirm === 'revoke' ? revoke : regenerate;
-                cmd.mutate(undefined, { onSettled: () => setConfirm(null) });
+                const action = confirm;
+                cmd.mutate(undefined, {
+                  onSuccess: () =>
+                    toast.success(action === 'revoke' ? 'Candidate link revoked' : 'New candidate link created', action === 'revoke' ? 'The old link no longer works.' : 'The previous link no longer works.'),
+                  onSettled: () => setConfirm(null),
+                });
               }}
             >
               {confirm === 'revoke' ? 'Revoke Link' : 'Regenerate Link'}

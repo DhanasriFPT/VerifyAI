@@ -80,3 +80,19 @@ export const RESOLUTION_OPTIONS: Array<{ value: string; label: string; descripti
   { value: 'INSUFFICIENT_EVIDENCE', label: 'Insufficient evidence', description: 'The evidence is not enough to complete this check. Stays open as a follow-up.' },
   { value: 'REQUIRES_AUTHORITATIVE_VERIFICATION', label: 'Requires authoritative verification', description: 'Must be confirmed with the issuing organisation. Stays open as a follow-up.' },
 ];
+
+/** Recommended next step of a rule finding (deterministic assessment). */
+export const ACTION_LABEL: Record<string, string> = {
+  MANUAL_REVIEW_REQUIRED: 'Manual review required',
+  REQUEST_CLARIFICATION: 'Ask the candidate for clarification',
+  REQUEST_MISSING_DOCUMENT: 'Request the missing document',
+  CHECK_EXTRACTED_VALUE: 'Check the value read from the document',
+};
+
+/** Generic rule titles name the field they are about ("Sources do not agree: employer name"). */
+const GENERIC_CODES = new Set(['CROSS_DOCUMENT_MISMATCH', 'MISSING_FIELD', 'LOW_EXTRACTION_CONFIDENCE']);
+export function findingTitle(d: { code: string; title: string; field_name: string | null }): string {
+  if (!GENERIC_CODES.has(d.code) || !d.field_name) return d.title;
+  const words = d.field_name.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  return `${d.title}: ${words}`;
+}

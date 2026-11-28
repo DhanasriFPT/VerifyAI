@@ -1,184 +1,105 @@
 import {
   AlertTriangle,
+  ArrowRight,
   Briefcase,
   CheckCircle2,
-  FileSearch,
-  FileSignature,
-  FileUp,
-  MessageSquare,
-  ShieldCheck,
+  CircleCheckBig,
+  FileWarning,
+  Info,
+  Plus,
   Sparkles,
-  type LucideIcon,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import {
-  Card,
-  DataTable,
-  EmptyState,
-  ErrorState,
-  LoadingState,
-  MetricCard,
-  OutcomeBadge,
-  PageHeader,  Tabs,
-} from '../../design-system';
-import { CaseStatusBadge } from '../cases/CaseStatusBadge';
+import { Card, ErrorState, PageHeader, StatCard } from '../../design-system';
+import { primaryLinkButton } from '../../lib/linkStyles';
 import { hasPermission, useMe } from '../auth/useAuth';
-import { useAnalystQueues, useDashboardSummary, type DashboardSummary, type QueueItem } from './api';
-import { OverviewPanels } from './OverviewPanels';
+import { OutcomeDonutChart } from '../reports/ReportCharts';
+import { useDashboardOverview, useDashboardSummary, type DashboardSummary } from './api';
+import { AttentionPanel, OverviewPanels } from './OverviewPanels';
 
-interface MetricDef {
-  key: keyof DashboardSummary;
-  label: string;
-  description: string;
-  icon: LucideIcon;
-  accent?: 'neutral' | 'ok' | 'review' | 'incomplete' | 'ai';
+interface NextAction {
+  count: number;
+  text: (n: number) => string;
+  to: string;
 }
 
-// Definitions mirror the API (backend/src/verifyai/modules/cases/domain.py).
-const METRICS: MetricDef[] = [
-  { key: 'total_cases', label: 'Total Cases', description: 'All cases except cancelled.', icon: Briefcase },
-  {
-    key: 'awaiting_consent',
-    label: 'Awaiting Consent',
-    description: 'Invited, consent not yet given.',
-    icon: FileSignature,
-    accent: 'incomplete',
-  },
-  {
-    key: 'awaiting_documents',
-    label: 'Awaiting Documents',
-    description: 'Candidate information or documents outstanding.',
-    icon: FileUp,
-    accent: 'incomplete',
-  },
-  {
-    key: 'ai_processing',
-    label: 'AI Processing',
-    description: 'Documents being read and compared.',
-    icon: Sparkles,
-    accent: 'ai',
-  },
-  {
-    key: 'extraction_review',
-    label: 'Extraction Review',
-    description: 'Extracted values awaiting analyst decisions.',
-    icon: FileSearch,
-    accent: 'ai',
-  },
-  {
-    key: 'review_required',
-    label: 'Review Required',
-    description: 'Open cases with findings that need human review.',
-    icon: AlertTriangle,
-    accent: 'review',
-  },
-  {
-    key: 'clarification_pending',
-    label: 'Clarification Pending',
-    description: 'Waiting for the candidate to answer a question.',
-    icon: MessageSquare,
-    accent: 'incomplete',
-  },
-  {
-    key: 'ready_for_human_verification',
-    label: 'Ready for Human Verification',
-    description: 'Preliminary review done; handed to authoritative verification.',
-    icon: ShieldCheck,
-    accent: 'ok',
-  },
-  {
-    key: 'completed_preliminary_reviews',
-    label: 'Completed Preliminary Reviews',
-    description: 'Preliminary review closed.',
-    icon: CheckCircle2,
-    accent: 'ok',
-  },
-];
+const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
-function daysSince(iso: string): string {
-  const days = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
-  return days === 0 ? 'Today' : days === 1 ? '1 day' : `${days} days`;
+/** What the signed-in person can usefully do next, from real counts only. */
+function nextActions(summary: DashboardSummary, canReview: boolean, canManage: boolean): NextAction[] {
+  const items: NextAction[] = [];
+  if (canReview) {
+    items.push(
+      {
+        count: summary.extraction_review,
+        text: (n) => `Confirm extracted values in ${n} ${s(n, 'case', 'cases')}`,
+        to: '/cases?status=EXTRACTION_REVIEW',
+      },
+      {
+        count: summary.review_required,
+        text: (n) => `Decide findings in ${n} open ${s(n, 'case', 'cases')}`,
+        to: '/cases?view=open&outcome=REVIEW_REQUIRED',
+      },
+      {
+        count: summary.documents_requiring_review,
+        text: (n) => `${n} ${s(n, 'document needs', 'documents need')} a reviewer's look`,
+        to: '/reviews',
+      },
+    );
+  }
+  if (canManage) {
+    items.push(
+      {
+        count: summary.awaiting_consent,
+        text: (n) => `${n} ${s(n, 'candidate has', 'candidates have')} not given consent yet`,
+        to: '/cases?status=INVITED&status=CONSENT_PENDING',
+      },
+      {
+        count: summary.awaiting_documents,
+        text: (n) => `${n} ${s(n, 'candidate still needs', 'candidates still need')} to submit information or documents`,
+        to: '/cases?status=INFORMATION_PENDING&status=DOCUMENTS_PENDING',
+      },
+      {
+        count: summary.ready_for_human_verification,
+        text: (n) => `${n} ${s(n, 'case is', 'cases are')} ready for authoritative verification`,
+        to: '/cases?status=READY_FOR_AUTHORITATIVE_VERIFICATION',
+      },
+    );
+  }
+  if (canReview || canManage) {
+    items.push({
+      count: summary.clarification_pending,
+      text: (n) => `${n} ${s(n, 'candidate is', 'candidates are')} answering a clarification`,
+      to: '/cases?status=CLARIFICATION_REQUIRED',
+    });
+  }
+  return items.filter((i) => i.count > 0).slice(0, 4);
 }
 
-function QueueTable({ rows, caption, empty }: { rows: QueueItem[]; caption: string; empty: string }) {
-  if (rows.length === 0) return <EmptyState title={empty} />;
+function NextActions({ summary, canReview, canManage }: { summary?: DashboardSummary; canReview: boolean; canManage: boolean }) {
+  if (!summary) return null;
+  const actions = nextActions(summary, canReview, canManage);
   return (
-    <DataTable
-      caption={caption}
-      rows={rows}
-      rowKey={(r) => r.case_id}
-      columns={[
-        {
-          key: 'ref',
-          header: 'Case',
-          render: (r) => (
-            <Link to={`/cases/${r.case_id}`} className="focus-ring rounded-sm font-semibold text-blue underline">
-              {r.case_reference}
-            </Link>
-          ),
-        },
-        { key: 'candidate', header: 'Candidate', render: (r) => r.candidate_name },
-        {
-          key: 'status',
-          header: 'Case status',
-          render: (r) => <CaseStatusBadge status={r.status} />,
-        },
-        {
-          key: 'outcome',
-          header: 'Preliminary status',
-          render: (r) => <OutcomeBadge outcome={r.preliminary_outcome} />,
-        },
-        { key: 'analyst', header: 'Assigned to', render: (r) => r.assigned_analyst_name ?? 'Unassigned' },
-        { key: 'age', header: 'In status', render: (r) => daysSince(r.status_changed_at) },
-      ]}
-    />
-  );
-}
-
-function AnalystQueuesCard() {
-  const queues = useAnalystQueues(true);
-  return (
-    <Card title="Analyst queues" description="Oldest first. Cases needing human review or candidate clarification.">
-      {queues.isPending && <LoadingState compact label="Loading queues" />}
-      {queues.isError && <ErrorState onRetry={() => void queues.refetch()} />}
-      {queues.isSuccess && (
-        <Tabs
-          label="Analyst queues"
-          items={[
-            {
-              value: 'mine',
-              label: 'My queue',
-              count: queues.data.my_queue.length,
-              content: (
-                <QueueTable rows={queues.data.my_queue} caption="My queue" empty="Nothing assigned to you right now" />
-              ),
-            },
-            {
-              value: 'unassigned',
-              label: 'Unassigned',
-              count: queues.data.unassigned.length,
-              content: (
-                <QueueTable
-                  rows={queues.data.unassigned}
-                  caption="Unassigned cases awaiting analyst review"
-                  empty="No unassigned cases"
-                />
-              ),
-            },
-            {
-              value: 'candidate',
-              label: 'Awaiting candidate',
-              count: queues.data.awaiting_candidate.length,
-              content: (
-                <QueueTable
-                  rows={queues.data.awaiting_candidate}
-                  caption="Cases awaiting candidate clarification"
-                  empty="No cases awaiting candidate clarification"
-                />
-              ),
-            },
-          ]}
-        />
+    <Card title="Your next actions" description="Based on the current state of your organization's cases.">
+      {actions.length === 0 ? (
+        <p className="flex items-center gap-2 text-body text-ink">
+          <CircleCheckBig aria-hidden="true" width={18} height={18} className="text-status-ok" />
+          You're all caught up. Nothing needs your action right now.
+        </p>
+      ) : (
+        <ul aria-label="Next actions" className="grid gap-2 md:grid-cols-2">
+          {actions.map((a) => (
+            <li key={a.to}>
+              <Link
+                to={a.to}
+                className="focus-ring flex items-center justify-between gap-3 rounded-md border border-border px-4 py-3 text-body text-ink transition-colors hover:border-blue/40 hover:bg-canvas"
+              >
+                <span>{a.text(a.count)}</span>
+                <ArrowRight aria-hidden="true" width={16} height={16} className="shrink-0 text-blue" />
+              </Link>
+            </li>
+          ))}
+        </ul>
       )}
     </Card>
   );
@@ -187,39 +108,67 @@ function AnalystQueuesCard() {
 export function DashboardPage() {
   const me = useMe().data;
   const summary = useDashboardSummary();
-  const showQueues = hasPermission(me, 'queues:view');
+  const overview = useDashboardOverview();
+  const canReview = hasPermission(me, 'queues:view');
+  const canManage = hasPermission(me, 'cases:manage');
+  const canCases = hasPermission(me, 'cases:read');
+  const d = summary.data;
+  const loading = summary.isPending;
+  const casesLink = (to: string) => (canCases ? to : undefined);
 
   return (
     <>
-      <PageHeader title="Dashboard" description={`Welcome, ${me?.user.full_name ?? ''}.`} />
-      <div className="flex flex-col gap-6">        <section aria-labelledby="case-overview">
-          <h2 id="case-overview" className="mb-3 text-section text-ink">
-            Case overview
-          </h2>
-          {summary.isError ? (
-            <Card>
-              <ErrorState
-                title="Case metrics could not be loaded"
-                onRetry={() => void summary.refetch()}
-              />
-            </Card>
-          ) : (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {METRICS.map((m) => (
-                <MetricCard
-                  key={m.key}
-                  label={m.label}
-                  description={m.description}
-                  icon={m.icon}
-                  accent={m.accent}
-                  loading={summary.isPending}
-                  value={summary.data?.[m.key]}
-                />
-              ))}
+      <PageHeader
+        title="Dashboard"
+        description={`Welcome back${me?.user.full_name ? `, ${me.user.full_name}` : ''}. Here is what needs attention today.`}
+        actions={
+          canManage && (
+            <Link to="/cases/new" className={primaryLinkButton}>
+              <Plus aria-hidden="true" width={16} height={16} />
+              Create BGV case
+            </Link>
+          )
+        }
+      />
+      <div className="flex flex-col gap-6">
+        {summary.isError ? (
+          <Card>
+            <ErrorState title="Case metrics could not be loaded" onRetry={() => void summary.refetch()} />
+          </Card>
+        ) : (
+          <>
+            <NextActions summary={d} canReview={canReview} canManage={canManage} />
+            <section aria-labelledby="key-metrics">
+              <h2 id="key-metrics" className="sr-only">
+                Key metrics
+              </h2>
+              <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-6">
+                <StatCard label="Total cases" value={d?.total_cases} loading={loading} icon={Briefcase} hint="All except cancelled" to={casesLink('/cases')} />
+                <StatCard label="Processing" value={d?.ai_processing} loading={loading} icon={Sparkles} accent="ai" hint="Documents being read" to={casesLink('/cases?status=AI_PROCESSING')} />
+                <StatCard label="No mismatch detected" value={d?.no_mismatch_detected} loading={loading} icon={CheckCircle2} accent="ok" hint="Open cases" to={casesLink('/cases?view=open&outcome=NO_MISMATCH_DETECTED')} />
+                <StatCard label="Review required" value={d?.review_required} loading={loading} icon={AlertTriangle} accent="review" hint="Open cases" to={casesLink('/cases?view=open&outcome=REVIEW_REQUIRED')} />
+                <StatCard label="Incomplete" value={d?.incomplete} loading={loading} icon={Info} accent="incomplete" hint="Open cases" to={casesLink('/cases?view=open&outcome=INCOMPLETE')} />
+                <StatCard label="Documents requiring review" value={d?.documents_requiring_review} loading={loading} icon={FileWarning} accent="review" hint="Values to confirm or reading issues" />
+              </div>
+            </section>
+          </>
+        )}
+
+        {canCases && (
+          <div className="grid gap-4 lg:grid-cols-3">
+            <div className="lg:col-span-2">
+              <AttentionPanel q={overview} viewAllTo={hasPermission(me, 'reviews:read') ? '/reviews' : '/cases?view=open'} />
             </div>
-          )}
-        </section>
-        {showQueues && <AnalystQueuesCard />}
+            {d && (
+              <OutcomeDonutChart
+                noun="case"
+                title="Outcome of open cases"
+                counts={{ NO_MISMATCH_DETECTED: d.no_mismatch_detected, REVIEW_REQUIRED: d.review_required, INCOMPLETE: d.incomplete }}
+                subtitle="Open cases with a preliminary outcome. Preliminary only; not verification."
+              />
+            )}
+          </div>
+        )}
         <OverviewPanels />
       </div>
     </>

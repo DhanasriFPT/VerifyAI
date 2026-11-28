@@ -147,16 +147,30 @@ const tabNames = () => screen.getAllByRole('tab').map((t) => t.textContent?.repl
 const location = () => screen.getByTestId('location').textContent;
 
 describe('Case workspace', () => {
-  it('opens a processed case on the Preliminary Report with real counters', async () => {
+  it('opens on the Overview with what requires attention and a way to act on it', async () => {
     const { container } = open(ME_ANALYST);
+    expect(await screen.findByRole('heading', { name: 'Synthetic Rahul Mehta', level: 1 })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    const attention = await screen.findByRole('list', { name: 'Requires attention' });
+    expect(within(attention).getByText('1 finding requires manual review')).toBeVisible();
+    expect(within(attention).getByText('Designation differs')).toBeVisible();
+    expect(screen.getByRole('list', { name: 'Case progress' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Key dates' })).toBeVisible();
+    await waitFor(async () => expect(await axeViolations(container)).toEqual([]), { timeout: 5000 });
+    await userEvent.click(within(attention).getByRole('button', { name: /Review findings/ }));
+    await waitFor(() => expect(location()).toBe('/cases/c1?tab=discrepancies'));
+  });
+
+  it('opens the Preliminary Report tab with real counters', async () => {
+    const { container } = open(ME_ANALYST, '/cases/c1?tab=report');
     expect(await screen.findByRole('heading', { name: 'Synthetic Rahul Mehta', level: 1 })).toBeVisible();
     expect(screen.getByText('BGV-2026-00125')).toBeVisible();
     expect(await screen.findByRole('heading', { name: 'AI-Assisted Preliminary BGV Report' })).toBeVisible();
     expect(screen.getByRole('tab', { name: 'Preliminary Report' })).toHaveAttribute('aria-selected', 'true');
     expect(tabNames()).toEqual([
-      'Preliminary Report', 'Evidence Matrix', 'Discrepancies', 'Documents', 'AI Review', 'Clarifications', 'Activity', 'Case Details',
+      'Overview', 'Candidate Details', 'Documents', 'Document Analysis', 'Preliminary Report', 'Evidence Matrix', 'Findings', 'Human Review', 'Activity',
     ]);
-    const disc = await screen.findByRole('tab', { name: /Discrepancies 1 Discrepancies needing attention/ });
+    const disc = await screen.findByRole('tab', { name: /Findings 1 Findings needing attention/ });
     expect(disc).toBeVisible();
     const areas = screen.getByRole('region', { name: 'Summary by verification area' });
     expect(within(areas).getAllByText('Review required')).toHaveLength(1);
@@ -191,27 +205,44 @@ describe('Case workspace', () => {
   });
 
   it('supports arrow, Home and End keys with Enter to activate', async () => {
-    open(ME_ANALYST);
+    open(ME_ANALYST, '/cases/c1?tab=report');
     const report = await screen.findByRole('tab', { name: 'Preliminary Report' });
     report.focus();
     await userEvent.keyboard('{ArrowRight}');
     expect(screen.getByRole('tab', { name: 'Evidence Matrix' })).toHaveFocus();
     await userEvent.keyboard('{End}');
-    expect(screen.getByRole('tab', { name: 'Case Details' })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: 'Activity' })).toHaveFocus();
     await userEvent.keyboard('{Enter}');
-    await waitFor(() => expect(location()).toBe('/cases/c1?tab=details'));
-    expect(screen.getByRole('tab', { name: 'Case Details' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(location()).toBe('/cases/c1?tab=activity'));
+    expect(screen.getByRole('tab', { name: 'Activity' })).toHaveAttribute('aria-selected', 'true');
     await userEvent.keyboard('{Home}');
-    expect(screen.getByRole('tab', { name: 'Preliminary Report' })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveFocus();
     const panel = screen.getByRole('tabpanel');
-    expect(panel).toHaveAttribute('aria-labelledby', screen.getByRole('tab', { name: 'Case Details' }).id);
+    expect(panel).toHaveAttribute('aria-labelledby', screen.getByRole('tab', { name: 'Activity' }).id);
+  });
+
+  it('old clarification links open the Human Review tab with decision progress', async () => {
+    open(ME_ANALYST, '/cases/c1?tab=clarifications');
+    expect(await screen.findByRole('tab', { name: /Human Review/ })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByLabelText('Human review progress')).toBeVisible();
+    expect(screen.getByRole('button', { name: /Decide findings/ })).toBeVisible();
+  });
+
+  it('header offers Start human review for analysts and shows the compact progress', async () => {
+    open(ME_ANALYST);
+    await screen.findByRole('heading', { name: 'Synthetic Rahul Mehta', level: 1 });
+    expect(screen.getByText(/Step 7 of 8: Human review/)).toBeVisible();
+    expect(screen.getByText('SM')).toBeInTheDocument(); // initials of "Synthetic Rahul Mehta"
+    await userEvent.click(screen.getByRole('button', { name: 'Start human review' }));
+    await waitFor(() => expect(location()).toBe('/cases/c1?tab=human-review'));
   });
 
   it('HR sees only permitted tabs and cannot open restricted ones by URL', async () => {
     const { spy } = open(ME_HR, '/cases/c1?tab=ai-review');
     expect(await screen.findByText(/The requested section is not available for your role/)).toBeVisible();
-    expect(tabNames()).toEqual(['Preliminary Report', 'Documents', 'Activity', 'Case Details']);
-    expect(screen.getByRole('tab', { name: 'Preliminary Report' })).toHaveAttribute('aria-selected', 'true');
+    expect(tabNames()).toEqual(['Overview', 'Candidate Details', 'Documents', 'Preliminary Report', 'Activity']);
+    expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: 'Start human review' })).toBeNull();
     const urls = spy.mock.calls.map(([u]) => String(u));
     expect(urls.some((u) => u.includes('/intelligence') || u.includes('/preliminary-review'))).toBe(false);
   });
@@ -219,7 +250,7 @@ describe('Case workspace', () => {
   it('auditors get the read-only set of tabs', async () => {
     open(ME_AUDITOR);
     await screen.findByRole('heading', { name: 'Synthetic Rahul Mehta', level: 1 });
-    expect(tabNames()).toEqual(['Preliminary Report', 'Evidence Matrix', 'Discrepancies', 'Documents', 'Activity', 'Case Details']);
+    expect(tabNames()).toEqual(['Overview', 'Candidate Details', 'Documents', 'Preliminary Report', 'Evidence Matrix', 'Findings', 'Activity']);
   });
 
   it('offers a section selector for small screens', async () => {

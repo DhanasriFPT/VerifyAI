@@ -3,14 +3,18 @@ import {
   ClipboardCheck,
   FileBarChart,
   FileText,
+  History,
   LayoutDashboard,
+  LayoutTemplate,
   Scale,
-  Settings,
   Sparkles,
+  UserCog,
   Users,
   type LucideIcon,
 } from 'lucide-react';
 import type { Permission } from '../auth/types';
+
+export type NavGroup = 'BGV Management' | 'Document Intelligence' | 'Administration';
 
 export interface NavItem {
   to: string;
@@ -19,7 +23,13 @@ export interface NavItem {
   /** Visible when the user holds any of these permissions (UX only; the API enforces access). */
   permission: Permission | readonly Permission[];
   description: string;
+  /** Sidebar section; undefined = top level. */
+  group?: NavGroup;
+  /** Planned module not built yet: shown with a "Soon" tag instead of looking finished. */
+  comingSoon?: boolean;
 }
+
+export const NAV_GROUPS: readonly NavGroup[] = ['BGV Management', 'Document Intelligence', 'Administration'];
 
 /** Single source for the sidebar, mobile menu, breadcrumbs and route permissions. */
 export const NAV_ITEMS: readonly NavItem[] = [
@@ -28,7 +38,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Dashboard',
     icon: LayoutDashboard,
     permission: 'dashboard:view',
-    description: 'Case metrics and analyst work queues.',
+    description: 'What needs attention today, case metrics and recent activity.',
   },
   {
     to: '/candidates',
@@ -36,6 +46,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: Users,
     permission: 'candidates:read',
     description: 'Create and manage candidate records and secure invitations.',
+    group: 'BGV Management',
   },
   {
     to: '/cases',
@@ -43,34 +54,15 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: Briefcase,
     permission: 'cases:read',
     description: 'Track preliminary BGV cases from invitation to human verification.',
-  },
-  {
-    to: '/documents',
-    label: 'Documents',
-    icon: FileText,
-    permission: 'documents:read',
-    description: 'Candidate-provided documents, quality checks and AI field extraction for human review.',
+    group: 'BGV Management',
   },
   {
     to: '/reviews',
-    label: 'Preliminary Reviews',
+    label: 'Human Review',
     icon: ClipboardCheck,
     permission: 'reviews:read',
-    description: 'Area-level preliminary results with evidence comparison matrices.',
-  },
-  {
-    to: '/discrepancies',
-    label: 'Discrepancies',
-    icon: Scale,
-    permission: 'discrepancies:read',
-    description: 'Evidence-linked findings that need human review or candidate clarification.',
-  },
-  {
-    to: '/assistant',
-    label: 'AI Assistant',
-    icon: Sparkles,
-    permission: 'assistant:use',
-    description: 'Case-scoped questions answered from case evidence, with citations.',
+    description: 'Cases waiting for an analyst decision or a candidate clarification.',
+    group: 'BGV Management',
   },
   {
     to: '/reports',
@@ -78,13 +70,55 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: FileBarChart,
     permission: 'reports:read',
     description: 'Evidence-linked preliminary reports for human approval.',
+    group: 'BGV Management',
   },
   {
-    to: '/admin',
-    label: 'Administration',
-    icon: Settings,
-    permission: ['users:read', 'audit:read'],
-    description: 'Users, audit history and configuration.',
+    to: '/assistant',
+    label: 'AI Assistant',
+    icon: Sparkles,
+    permission: 'assistant:use',
+    description: 'Case-scoped questions answered from case evidence, with citations.',
+    group: 'BGV Management',
+  },
+  {
+    to: '/documents',
+    label: 'Documents',
+    icon: FileText,
+    permission: 'documents:read',
+    description: 'Candidate-provided documents, quality checks and AI field extraction for human review.',
+    group: 'Document Intelligence',
+  },
+  {
+    to: '/discrepancies',
+    label: 'Discrepancies',
+    icon: Scale,
+    permission: 'discrepancies:read',
+    description: 'Evidence-linked findings that need human review or candidate clarification.',
+    group: 'Document Intelligence',
+  },
+  {
+    to: '/templates',
+    label: 'Reference Templates',
+    icon: LayoutTemplate,
+    permission: 'templates:read',
+    description: 'Internal reference layouts (your own samples) used to compare document layouts.',
+    group: 'Document Intelligence',
+  },
+  {
+    to: '/users',
+    label: 'Users and Roles',
+    icon: UserCog,
+    permission: 'users:read',
+    description: 'Staff accounts, roles and invitations.',
+    group: 'Administration',
+  },
+  {
+    to: '/audit',
+    label: 'Audit Trail',
+    icon: History,
+    permission: 'audit:read',
+    description: 'Immutable, tamper-evident history of every sensitive action.',
+    group: 'Administration',
   },
 ];
 

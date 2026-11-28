@@ -307,7 +307,7 @@ describe('Staff case page', () => {
 
   it('shows HR the document list without file access or personal details', async () => {
     const spy = signedInAs(ME_HR, staffRoutes);
-    renderWithProviders(<AppRoutes />, { route: '/cases/case-1' });
+    renderWithProviders(<AppRoutes />, { route: '/cases/case-1?tab=documents' });
     const docs = await screen.findByRole('list', { name: 'Candidate documents' });
     expect(within(docs).getAllByText(/Identity document/).length).toBeGreaterThan(0);
     expect(within(docs).queryByRole('link')).toBeNull();

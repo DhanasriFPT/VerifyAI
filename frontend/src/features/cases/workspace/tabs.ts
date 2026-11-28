@@ -3,14 +3,15 @@ import { hasPermission } from '../../auth/useAuth';
 import type { CaseDetail } from '../api';
 
 export type WorkspaceTab =
+  | 'overview'
+  | 'details'
+  | 'documents'
+  | 'ai-review'
   | 'report'
   | 'evidence'
   | 'discrepancies'
-  | 'documents'
-  | 'ai-review'
-  | 'clarifications'
-  | 'activity'
-  | 'details';
+  | 'human-review'
+  | 'activity';
 
 export interface TabDef {
   id: WorkspaceTab;
@@ -24,17 +25,26 @@ export interface TabDef {
 
 /** Fixed order of the case workspace. */
 export const TABS: readonly TabDef[] = [
+  { id: 'overview', label: 'Overview', permission: 'cases:read' },
+  { id: 'details', label: 'Candidate Details', permission: 'cases:read' },
+  { id: 'documents', label: 'Documents', permission: 'cases:read' },
+  // Automated reading of the documents (classification, OCR, extraction) for review roles.
+  { id: 'ai-review', label: 'Document Analysis', permission: 'reviews:read' },
   // HR receives approved reports only (enforced by the API).
   { id: 'report', label: 'Preliminary Report', permission: 'reports:read' },
   { id: 'evidence', label: 'Evidence Matrix', permission: 'discrepancies:read' },
-  { id: 'discrepancies', label: 'Discrepancies', permission: 'discrepancies:read' },
-  { id: 'documents', label: 'Documents', permission: 'cases:read' },
-  // The AI workspace and the clarification workflow belong to the review roles (analyst, admin).
-  { id: 'ai-review', label: 'AI Review', permission: 'reviews:read' },
-  { id: 'clarifications', label: 'Clarifications', permission: 'reviews:read' },
+  // Findings come from deterministic comparison rules; AI only writes the explanations.
+  { id: 'discrepancies', label: 'Findings', permission: 'discrepancies:read' },
+  { id: 'human-review', label: 'Human Review', permission: 'reviews:read' },
   { id: 'activity', label: 'Activity', permission: 'cases:read' },
-  { id: 'details', label: 'Case Details', permission: 'cases:read' },
 ];
+
+/** Earlier tab ids that still open the right tab from old links. */
+const ALIASES: Record<string, WorkspaceTab> = { clarifications: 'human-review' };
+
+export function normalizeTab(value: string | null): string | null {
+  return value !== null && value in ALIASES ? ALIASES[value] ?? value : value;
+}
 
 export function isWorkspaceTab(value: string | null): value is WorkspaceTab {
   return TABS.some((t) => t.id === value);
@@ -44,19 +54,9 @@ export function visibleTabs(me: Me | null | undefined): TabDef[] {
   return TABS.filter((t) => hasPermission(me, t.permission));
 }
 
-/** Statuses in which candidate evidence has been submitted and processing has started. */
-const SUBMITTED = new Set(['AI_PROCESSING', 'EXTRACTION_REVIEW']);
-
-/**
- * Default tab: the Preliminary Report once a case has been processed; otherwise Documents when
- * the candidate has submitted, or Case Details for a new case.
- */
-export function defaultTab(c: CaseDetail, allowed: readonly TabDef[]): WorkspaceTab {
-  const can = (id: WorkspaceTab) => allowed.some((t) => t.id === id);
-  const processed = c.preliminary_outcome !== null || (c.submitted_at !== null && !SUBMITTED.has(c.status));
-  if (processed && can('report')) return 'report';
-  if (c.submitted_at && can('documents')) return 'documents';
-  return can('details') ? 'details' : (allowed[0]?.id ?? 'details');
+/** Default tab: the Overview, which says what needs attention and links to the right place. */
+export function defaultTab(_c: CaseDetail, allowed: readonly TabDef[]): WorkspaceTab {
+  return allowed.some((t) => t.id === 'overview') ? 'overview' : (allowed[0]?.id ?? 'overview');
 }
 
 /** The required report disclaimer wording. */

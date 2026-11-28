@@ -401,13 +401,22 @@ def list_cases(
     *,
     limit: int,
     cursor: str | None,
-    status: CaseStatus | None,
+    status: CaseStatus | list[CaseStatus] | None,
     q: str | None,
     assigned_to_me: bool,
+    outcome: list[str] | None = None,
 ) -> CasePage:
     stmt = _summary_query().order_by(BgvCase.created_at.desc(), BgvCase.id.desc()).limit(limit + 1)
-    if status:
-        stmt = stmt.where(BgvCase.status == status.value)
+    statuses = [status] if isinstance(status, CaseStatus) else list(status or [])
+    if statuses:
+        stmt = stmt.where(BgvCase.status.in_([s.value for s in statuses]))
+    if outcome:
+        # "NOT_STARTED" = no preliminary outcome yet.
+        values = [o for o in outcome if o != "NOT_STARTED"]
+        conds = [BgvCase.preliminary_outcome.in_(values)] if values else []
+        if "NOT_STARTED" in outcome:
+            conds.append(BgvCase.preliminary_outcome.is_(None))
+        stmt = stmt.where(or_(*conds))
     if assigned_to_me:
         stmt = stmt.where(
             or_(

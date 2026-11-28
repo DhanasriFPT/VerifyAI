@@ -54,51 +54,8 @@ export function Block({
   );
 }
 
-export interface FilterOption<T extends string> {
-  value: T;
-  label: string;
-  count?: number;
-}
-
-/** Single-choice filter as a row of toggle buttons (aria-pressed). */
-export function FilterBar<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: FilterOption<T>[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div role="group" aria-label={label} className="flex flex-wrap gap-2">
-      {options.map((o) => {
-        const pressed = o.value === value;
-        return (
-          <button
-            key={o.value}
-            type="button"
-            aria-pressed={pressed}
-            onClick={() => onChange(o.value)}
-            className={cn(
-              'focus-ring inline-flex h-9 items-center gap-2 rounded-md border px-3 text-button',
-              pressed ? 'border-blue bg-blue text-white' : 'border-border-input bg-card text-ink hover:bg-[#F1F5F9]',
-            )}
-          >
-            {o.label}
-            {o.count !== undefined && (
-              <span className={cn('rounded-full px-1.5 text-meta', pressed ? 'bg-white/20 text-white' : 'bg-canvas text-ink-secondary')}>
-                {o.count}
-              </span>
-            )}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
+// FilterBar moved to the design system (shared across pages).
+export { FilterBar, type FilterOption } from '../../../design-system';
 
 /** Count tiles at the top of a tab. */
 export function Stats({ label, items }: { label: string; items: Array<{ label: string; value: number; icon?: ReactNode }> }) {

@@ -16,7 +16,9 @@ export type Permission =
   | 'reports:read'
   | 'users:read'
   | 'users:manage'
-  | 'audit:read';
+  | 'audit:read'
+  | 'templates:read'
+  | 'templates:manage';
 
 export interface Me {
   user: { id: string; email: string; full_name: string };

@@ -14,6 +14,7 @@ Client-side checks are only for user feedback; this module is the enforcement po
 from __future__ import annotations
 
 import hashlib
+import io
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -93,9 +94,16 @@ def _extension(filename: str | None) -> str:
     return name[dot:].lower() if dot > 0 else ""
 
 
+def _pdf_page_count(data: bytes) -> int:
+    from pypdf import PdfReader  # local import keeps start-up light
+
+    return len(PdfReader(io.BytesIO(data), strict=False).pages)
+
+
 def validate_upload(
-    filename: str | None, declared_type: str | None, data: bytes, max_bytes: int
-) -> ValidatedFile:
+    filename: str | None, declared_type: str | None, data: bytes, max_bytes: int,
+    max_pages: int | None = None,
+) -> ValidatedFile:  # fmt: skip
     size = len(data)
     if size == 0:
         raise UploadRejectedError("empty_file", "The file is empty.")
@@ -145,6 +153,21 @@ def validate_upload(
                 "This PDF contains scripts or embedded files and cannot be accepted. "
                 "Upload a plain PDF or a scan of the document.",
             )
+        if max_pages is not None:
+            try:
+                pages = _pdf_page_count(data)
+            except Exception as exc:
+                raise UploadRejectedError(
+                    "corrupt_file", "The PDF appears to be incomplete or damaged."
+                ) from exc
+            if pages == 0:
+                raise UploadRejectedError("corrupt_file", "The PDF has no pages.")
+            if pages > max_pages:
+                raise UploadRejectedError(
+                    "too_many_pages",
+                    f"The PDF has {pages} pages; the limit is {max_pages}. Upload only the "
+                    "pages of this document.",
+                )
 
     return ValidatedFile(
         display_name=safe_display_name(filename, detected),

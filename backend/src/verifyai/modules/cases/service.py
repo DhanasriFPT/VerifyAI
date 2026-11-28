@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, func, select
+from sqlalchemy import ColumnElement, Select, func, select, text
 from sqlalchemy.orm import Session, aliased
 
 from verifyai.modules.cases import domain
@@ -43,9 +43,41 @@ def dashboard_summary(db: Session) -> DashboardSummary:
                 "ready_for_human_verification"
             ),
             _count(_status_in(domain.COMPLETED)).label("completed_preliminary_reviews"),
+            _count(
+                open_case
+                & (BgvCase.preliminary_outcome == PreliminaryOutcome.NO_MISMATCH_DETECTED.value)
+            ).label("no_mismatch_detected"),
+            _count(
+                open_case & (BgvCase.preliminary_outcome == PreliminaryOutcome.INCOMPLETE.value)
+            ).label("incomplete"),
         )
     ).one()
-    return DashboardSummary.model_validate(row._asdict())
+    docs = db.execute(
+        text(_DOCUMENTS_REQUIRING_REVIEW), {"closed": [s.value for s in domain.CLOSED]}
+    ).scalar_one()
+    return DashboardSummary.model_validate({**row._asdict(), "documents_requiring_review": docs})
+
+
+# Current (latest version, latest analysis) documents of open cases that a person still needs to
+# look at: extracted values not yet reviewed, or a reading-quality problem.
+_DOCUMENTS_REQUIRING_REVIEW = """
+    WITH latest_version AS (
+        SELECT DISTINCT ON (v.document_id) v.id, v.document_id
+        FROM document_versions v ORDER BY v.document_id, v.version_no DESC
+    ), latest_analysis AS (
+        SELECT DISTINCT ON (a.version_id) a.id, a.version_id, a.quality
+        FROM document_analyses a ORDER BY a.version_id, a.run_no DESC
+    )
+    SELECT count(*) FROM candidate_documents d
+    JOIN bgv_cases c ON c.id = d.case_id
+    JOIN latest_version lv ON lv.document_id = d.id
+    JOIN latest_analysis la ON la.version_id = lv.id
+    WHERE d.removed_at IS NULL AND NOT (c.status = ANY(:closed))
+      AND (la.quality IN ('LOW_QUALITY', 'INCOMPLETE', 'UNREADABLE')
+           OR EXISTS (SELECT 1 FROM extracted_fields f
+                      WHERE f.analysis_id = la.id AND f.review_status = 'PENDING'
+                        AND f.value IS NOT NULL))
+"""
 
 
 def _queue_query() -> Select[*tuple[Any, ...]]:

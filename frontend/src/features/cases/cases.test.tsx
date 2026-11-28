@@ -145,12 +145,11 @@ describe('Create BGV case', () => {
 describe('Case details', () => {
   it('shows case, candidate, evidence, invitation, activity and draft actions', async () => {
     signedInAs(ME_HR, caseRoutes());
-    const { container } = renderWithProviders(<AppRoutes />, { route: '/cases/case-1' });
+    const { container } = renderWithProviders(<AppRoutes />, { route: '/cases/case-1?tab=details' });
     await screen.findByRole('heading', { name: 'Synthetic Ananya Rao', level: 1 });
     expect(screen.getByRole('button', { name: 'Send invitation' })).toBeVisible();
-    // A new case opens on Case Details (no preliminary report yet).
-    expect(screen.getByRole('tab', { name: 'Case Details' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('heading', { name: 'Case information' })).toBeVisible();
+    expect(screen.getByRole('tab', { name: 'Candidate Details' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('heading', { name: 'Case information' })).toBeVisible();
     expect(screen.getByText('Not started')).toBeVisible();
     await userEvent.click(screen.getByRole('button', { name: 'More case actions' }));
     for (const name of ['Edit evidence', 'Reassign', 'Cancel case']) {
@@ -169,7 +168,7 @@ describe('Case details', () => {
 
   it('confirms success only when the email provider accepted the invitation', async () => {
     const spy = signedInAs(ME_HR, { ...caseRoutes(), 'POST /cases/case-1/invite': { status: 200, body: INVITED } });
-    renderWithProviders(<AppRoutes />, { route: '/cases/case-1' });
+    renderWithProviders(<AppRoutes />, { route: '/cases/case-1?tab=details' });
     await userEvent.click(await screen.findByRole('button', { name: 'Send invitation' }));
     expect(await screen.findByText('Invitation sent successfully')).toBeVisible();
     expect(screen.getByText(/accepted the invitation for delivery/)).toBeVisible();
@@ -184,7 +183,7 @@ describe('Case details', () => {
       '/cases/options': { status: 200, body: { ...OPTIONS, email_mode: 'DEVELOPMENT' } },
       'POST /cases/case-1/invite': { status: 200, body: INVITED_DEV },
     });
-    renderWithProviders(<AppRoutes />, { route: '/cases/case-1' });
+    renderWithProviders(<AppRoutes />, { route: '/cases/case-1?tab=details' });
     expect(await screen.findByText('Email mode: DEVELOPMENT.')).toBeVisible();
     await userEvent.click(await screen.findByRole('button', { name: 'Send invitation' }));
     expect(await screen.findByText('Email mode: DEVELOPMENT')).toBeVisible();
@@ -201,7 +200,7 @@ describe('Case details', () => {
         return calls === 1 ? SEND_FAILED_PROBLEM : { status: 200, body: INVITED };
       },
     });
-    renderWithProviders(<AppRoutes />, { route: '/cases/case-1' });
+    renderWithProviders(<AppRoutes />, { route: '/cases/case-1?tab=details' });
     await userEvent.click(await screen.findByRole('button', { name: 'Send invitation' }));
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText('Invitation could not be sent.')).toBeVisible();
@@ -219,7 +218,7 @@ describe('Case details', () => {
         body: { ...DETAIL, status: 'CANCELLED', cancellation_reason: 'Position withdrawn', allowed_actions: [] },
       },
     });
-    renderWithProviders(<AppRoutes />, { route: '/cases/case-1' });
+    renderWithProviders(<AppRoutes />, { route: '/cases/case-1?tab=details' });
     await userEvent.click(await screen.findByRole('button', { name: 'More case actions' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Cancel case' }));
     const dialog = await screen.findByRole('dialog', { name: 'Cancel case BGV-2026-00001?' });
@@ -236,21 +235,36 @@ describe('Case details', () => {
 
   it('analysts see the case read-only', async () => {
     signedInAs(ME_ANALYST, caseRoutes({ ...DETAIL, allowed_actions: [] }));
-    renderWithProviders(<AppRoutes />, { route: '/cases/case-1' });
+    renderWithProviders(<AppRoutes />, { route: '/cases/case-1?tab=details' });
     await screen.findByRole('heading', { name: 'Synthetic Ananya Rao', level: 1 });
     expect(screen.queryByRole('button', { name: /invitation|Cancel case|Reassign|Edit evidence|More case actions/ })).not.toBeInTheDocument();
   });
 });
 
 describe('Case list', () => {
-  it('filters by status', async () => {
+  it('filters by quick view, outcome and assignment, keeping filters in the URL', async () => {
     const spy = signedInAs(ME_HR, { '/cases': { status: 200, body: { items: [DETAIL], next_cursor: null } } });
     renderWithProviders(<AppRoutes />, { route: '/cases' });
     const table = await screen.findByRole('table', { name: 'BGV cases' });
     expect(within(table).getByRole('link', { name: 'BGV-2026-00001' })).toBeVisible();
-    expect(within(table).getByText('Synthetic HR')).toBeVisible();
-    await userEvent.selectOptions(screen.getByLabelText('Status'), 'INVITED');
-    await waitFor(() => expect(spy.mock.calls.some(([u]) => String(u).includes('status=INVITED'))).toBe(true));
+    expect(within(table).getByText('HR: Synthetic HR')).toBeVisible();
+    const called = (part: string) => spy.mock.calls.some(([u]) => String(u).includes(part));
+
+    await userEvent.click(screen.getByRole('button', { name: 'With candidate' }));
+    await waitFor(() => expect(called('status=INVITED&status=CONSENT_PENDING')).toBe(true));
+    await userEvent.selectOptions(screen.getByLabelText('Preliminary status'), 'REVIEW_REQUIRED');
+    await waitFor(() => expect(called('outcome=REVIEW_REQUIRED')).toBe(true));
+    await userEvent.click(screen.getByLabelText('Assigned to me'));
+    await waitFor(() => expect(called('assigned_to_me=true')).toBe(true));
+  });
+
+  it('opens a specific status from a dashboard link and can clear it', async () => {
+    const spy = signedInAs(ME_HR, { '/cases': { status: 200, body: { items: [DETAIL], next_cursor: null } } });
+    renderWithProviders(<AppRoutes />, { route: '/cases?status=EXTRACTION_REVIEW' });
+    await screen.findByRole('table', { name: 'BGV cases' });
+    expect(spy.mock.calls.some(([u]) => String(u).includes('status=EXTRACTION_REVIEW'))).toBe(true);
+    await userEvent.click(screen.getByRole('button', { name: /Remove status filter Extraction review/ }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Remove status filter/ })).toBeNull());
   });
 });
 

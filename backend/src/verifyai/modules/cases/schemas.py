@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -24,6 +25,17 @@ class DashboardSummary(BaseModel):
         description="Status READY_FOR_AUTHORITATIVE_VERIFICATION."
     )
     completed_preliminary_reviews: int = Field(description="Status PRELIMINARY_REVIEW_COMPLETED.")
+    no_mismatch_detected: int = Field(
+        default=0, description="Open cases whose preliminary outcome is NO_MISMATCH_DETECTED."
+    )
+    incomplete: int = Field(
+        default=0, description="Open cases whose preliminary outcome is INCOMPLETE."
+    )
+    documents_requiring_review: int = Field(
+        default=0,
+        description="Current documents of open cases with extracted values awaiting human review "
+        "or a reading-quality issue (low quality, incomplete, unreadable).",
+    )
 
 
 class QueueItem(BaseModel):
@@ -83,6 +95,24 @@ class ProcessingPanel(BaseModel):
     documents_awaiting_analysis: int
 
 
+AttentionReason = Literal[
+    "REVIEW_REQUIRED", "INCOMPLETE", "CLARIFICATION_PENDING", "EXTRACTION_REVIEW", "OVERDUE"
+]
+
+
+class AttentionCase(QueueItem):
+    reason: AttentionReason = Field(description="Why the case needs attention (most important).")
+    due_date: date | None
+
+
+class ReviewerActivity(BaseModel):
+    occurred_at: datetime
+    action: str = Field(description="Audit action code, e.g. report.approved.")
+    actor_name: str | None
+    case_id: uuid.UUID
+    case_reference: str
+
+
 class DashboardOverview(BaseModel):
     """Panels the caller is not permitted to see are null."""
 
@@ -90,3 +120,5 @@ class DashboardOverview(BaseModel):
     document_quality: DocumentQualityPanel | None
     open_discrepancies: OpenDiscrepanciesPanel | None
     processing_status: ProcessingPanel | None
+    attention_cases: list[AttentionCase] | None = None
+    reviewer_activity: list[ReviewerActivity] | None = None

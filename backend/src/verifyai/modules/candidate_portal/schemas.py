@@ -283,6 +283,12 @@ class DocumentVersionOut(BaseModel):
     size_bytes: int
     sha256: str
     scan_status: str
+    scan_engine: str | None = Field(
+        default=None,
+        description="Scanner that checked the file. dev-signature-scanner/* is a development "
+        "stand-in that detects only the EICAR test file - it is not malware protection.",
+    )
+    scanned_at: datetime | None = None
     uploaded_at: datetime
     uploaded_by_type: str
 

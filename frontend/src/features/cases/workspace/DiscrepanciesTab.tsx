@@ -6,6 +6,7 @@ import { problemMessage } from '../../../lib/problems';
 import { usePreliminaryReview, type Discrepancy, type DiscrepancyReview } from '../../discrepancies/api';
 import { DiscrepancyList } from '../../discrepancies/DiscrepancyList';
 import { CODE_LABELS, IMPACT } from '../../discrepancies/presentation';
+import { RuleAssessment, SeverityBadge } from '../../discrepancies/RuleAssessment';
 import { ClarificationModal, ResolveModal } from '../../discrepancies/ReviewModals';
 import type { CaseDetail } from '../api';
 import { Block, FilterBar, Stats, TabSkeleton } from './shared';
@@ -131,7 +132,7 @@ export default function DiscrepanciesTab({ c }: { c: CaseDetail }) {
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <StatusBadge tone={IMPACT[d.impact].tone} label={`Severity: ${IMPACT[d.impact].label}`} />
+                      {d.severity ? <SeverityBadge severity={d.severity} /> : <StatusBadge tone={IMPACT[d.impact].tone} label={IMPACT[d.impact].label} />}
                       <StatusBadge tone={st.tone} label={st.label} />
                     </div>
                   </header>
@@ -151,6 +152,7 @@ export default function DiscrepanciesTab({ c }: { c: CaseDetail }) {
                       </dd>
                     </div>
                   </dl>
+                  <RuleAssessment d={d} />
                   <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
                     <Button variant="secondary" onClick={() => setOpenId(d.id)} aria-label={`View evidence: ${d.title}`}>
                       View Evidence

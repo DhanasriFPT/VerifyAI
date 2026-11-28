@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.orm import Session
@@ -27,13 +28,19 @@ from verifyai.modules.identity.service import Principal
 
 router = APIRouter(prefix="/cases", tags=["cases"])
 
+# Case-list outcome filter; NOT_STARTED = no preliminary outcome yet.
+OutcomeFilter = Literal["NO_MISMATCH_DETECTED", "REVIEW_REQUIRED", "INCOMPLETE", "NOT_STARTED"]
+
 _read = require_permission(Permission.CASES_READ)
 _manage = require_permission(Permission.CASES_MANAGE)
 
 
 @router.get("", response_model=CasePage)
 def list_cases(
-    status_filter: CaseStatus | None = Query(default=None, alias="status"),
+    status_filter: list[CaseStatus] | None = Query(
+        default=None, alias="status", description="Repeat to match any of several statuses."
+    ),
+    outcome: list[OutcomeFilter] | None = Query(default=None),
     q: str | None = Query(default=None, max_length=100),
     assigned_to_me: bool = False,
     limit: int = Query(default=25, ge=1, le=100),
@@ -43,7 +50,7 @@ def list_cases(
 ) -> CasePage:
     return svc.list_cases(
         db, actor, limit=limit, cursor=cursor, status=status_filter, q=q,
-        assigned_to_me=assigned_to_me,
+        assigned_to_me=assigned_to_me, outcome=list(outcome) if outcome else None,
     )  # fmt: skip
 
 

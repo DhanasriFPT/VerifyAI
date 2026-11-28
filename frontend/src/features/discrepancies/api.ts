@@ -34,6 +34,20 @@ export interface Discrepancy {
   title: string;
   explanation: string;
   evidence: EvidenceRef[];
+  /** Deterministic assessment (absent on runs made before it existed). Never a verdict. */
+  severity?: 'INFORMATIONAL' | 'LOW' | 'MEDIUM' | 'HIGH' | null;
+  recommended_action?: string | null;
+  details?: RuleDetails | null;
+}
+
+export interface RuleDetails {
+  assessment_version: string;
+  compared?: 'DECLARED_VS_DOCUMENT' | 'DOCUMENT_VS_DOCUMENT';
+  left?: { label: string; value: string | null; normalized: string | null };
+  right?: { label: string; value: string | null; normalized: string | null };
+  result?: 'MISMATCH';
+  difference?: string | null;
+  sources?: { document_id: string | null; document_type: string | null; label: string; field_id: string | null; page: number | null; region: Record<string, number> | null }[];
 }
 
 export interface MatrixCell {

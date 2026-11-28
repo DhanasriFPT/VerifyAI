@@ -6,12 +6,14 @@ import {
   GraduationCap,
   History,
   IdCard,
+  Loader2,
   Landmark,
   Lock,
   ScanSearch,
   type LucideIcon,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AIBadge,
@@ -33,6 +35,10 @@ import { hasPermission, useMe } from '../../auth/useAuth';
 import { CLASS_LABELS, useCaseIntelligence, useDocumentAnalysis, type DocumentIntelligenceSummary } from '../../review/api';
 import { FilePreview } from '../../review/DocumentViewer';
 import { documentContentUrl, useCaseDocuments, type CaseDetail, type EvidenceArea, type StaffDocument } from '../api';
+import { useCaseScreening } from '../screeningApi';
+import { DocumentChecks } from './DocumentChecks';
+import { ScreeningPanel } from './ScreeningPanel';
+import { documentStages } from './documentStages';
 import { Block, FilterBar, TabSkeleton } from './shared';
 
 type Category = 'all' | EvidenceArea | 'OTHER';
@@ -133,9 +139,25 @@ export default function DocumentsTab({ c }: { c: CaseDetail }) {
   const started = c.consent !== null;
   const documents = useCaseDocuments(c.id, started);
   const intel = useCaseIntelligence(c.id, canOpen && c.submitted_at !== null);
+  const screening = useCaseScreening(c.id, canOpen && c.submitted_at !== null);
+  const canRerun = hasPermission(me, 'reviews:manage');
+  const screeningByDoc = new Map(screening.data?.documents.map((d) => [d.document_id, d]));
   const [category, setCategory] = useState<Category>('all');
   const [panel, setPanel] = useState<Panel>(null);
   const byDoc = useMemo(() => new Map(intel.data?.documents.map((d) => [d.document_id, d])), [intel.data]);
+  const processing = c.status === 'AI_PROCESSING';
+  const qc = useQueryClient();
+  // While documents are being read, refresh every few seconds so the page never looks stuck.
+  useEffect(() => {
+    if (!processing) return;
+    const id = window.setInterval(() => {
+      void qc.invalidateQueries({ queryKey: ['cases', 'intelligence', c.id] });
+      void qc.invalidateQueries({ queryKey: ['cases', 'documents', c.id] });
+      void qc.invalidateQueries({ queryKey: ['cases', 'screening', c.id] });
+      void qc.invalidateQueries({ queryKey: ['cases', 'detail', c.id] });
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, [processing, qc, c.id]);
 
   if (!started)
     return <Block title="Documents"><EmptyState title="No documents yet" description="The candidate has not started the verification." /></Block>;
@@ -148,6 +170,20 @@ export default function DocumentsTab({ c }: { c: CaseDetail }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {screening.data && (
+        <p className="rounded-lg border border-border bg-card px-4 py-3 text-meta text-ink-secondary">
+          {screening.data.disclaimer}
+        </p>
+      )}
+      {processing && (
+        <div role="status" className="flex items-start gap-3 rounded-lg border border-ai-border bg-ai-bg px-4 py-3">
+          <Loader2 aria-hidden="true" width={18} height={18} className="mt-0.5 shrink-0 animate-spin text-ai" />
+          <div className="text-body">
+            <p className="font-semibold text-ink">Documents are being read</p>
+            <p className="text-ink-secondary">Text reading and field extraction run automatically. This page updates by itself.</p>
+          </div>
+        </div>
+      )}
       <FilterBar
         label="Filter documents by category"
         value={category}
@@ -226,6 +262,10 @@ export default function DocumentsTab({ c }: { c: CaseDetail }) {
                     </>
                   )}
                 </dl>
+                <DocumentChecks label={d.label} stages={documentStages(d, i, c.status, canOpen, screeningByDoc.get(d.id)?.latest)} />
+                {canOpen && c.submitted_at && (
+                  <ScreeningPanel caseId={c.id} documentId={d.id} label={d.label} screening={screeningByDoc.get(d.id)} canRerun={canRerun} />
+                )}
               </li>
             );
           })}

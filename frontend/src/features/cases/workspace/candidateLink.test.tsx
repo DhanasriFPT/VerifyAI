@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppRoutes } from '../../../app/App';
 import { axeViolations, ME_ANALYST, ME_HR, mockFetch, renderWithProviders, signedInAs } from '../../../test/utils';
 import type { CaseDetail } from '../api';
-import type { InvitationLink } from './CandidateLinkCard';
+import type { InvitationLink } from './invitation';
 
 const URL = 'http://localhost:3000/candidate/invite/tok_SyntheticOpaqueToken_0123456789abcdefABCDEF';
 

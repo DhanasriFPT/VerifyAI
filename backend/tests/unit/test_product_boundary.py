@@ -13,7 +13,12 @@ ROOT = Path(__file__).resolve().parents[3]
 SCAN_DIRS = [ROOT / "backend" / "src", ROOT / "backend" / "alembic", ROOT / "frontend" / "src"]
 EXTENSIONS = {".py", ".ts", ".tsx", ".sql", ".json", ".html", ".css"}
 # The language-policy module legitimately lists the prohibited phrases.
-ALLOWLIST = {ROOT / "backend" / "src" / "verifyai" / "ai" / "language_policy.py"}
+ALLOWLIST = {
+    ROOT / "backend" / "src" / "verifyai" / "ai" / "language_policy.py",
+    # The specification's mandated screening statements, which name the forbidden conclusions
+    # only to deny them ("does not establish that a document is ... fraudulent").
+    ROOT / "backend" / "src" / "verifyai" / "modules" / "screening" / "statements.py",
+}
 
 FORBIDDEN_IDENTIFIERS = re.compile(
     r"\b(BGV_PASSED|BGV_FAILED|CANDIDATE_FAILED|CANDIDATE_PASSED|FRAUD(_DETECTED)?|FAKE|"

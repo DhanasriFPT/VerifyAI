@@ -83,6 +83,15 @@ class Settings(BaseSettings):
     document_storage_dir: str = "storage/documents"
     document_encryption_key: SecretStr | None = None
     document_max_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=25 * 1024 * 1024)
+    # PDFs with more pages are rejected at upload (also bounds the screening work per file).
+    document_max_pages: int = Field(default=50, ge=1, le=500)
+    # Optional local ExifTool for richer metadata (used only if found on PATH).
+    exiftool_path: str = "exiftool"
+    # Local folder of trusted signer/CA certificates (.pem/.crt/.cer/.der) for PDF signature
+    # validation. Empty = nothing trusted. Never a government or online trust service.
+    signature_trust_store_dir: str | None = None
+    # Pages of a scan or photo examined by the experimental image-forensics screening.
+    forensics_max_pages: int = Field(default=3, ge=1, le=20)
     documents_per_case_limit: int = Field(default=40, ge=1, le=200)
     versions_per_document_limit: int = Field(default=10, ge=1, le=50)
     # "dev" is a signature scanner for development/tests only (detects the EICAR test file).
@@ -93,7 +102,9 @@ class Settings(BaseSettings):
     clamd_timeout_seconds: float = Field(default=60, gt=0, le=600)
 
     # Image OCR for photos, scans and scanned PDFs: "rapidocr" (local, default) or "none".
-    image_ocr: Literal["rapidocr", "none"] = "rapidocr"
+    image_ocr: Literal["rapidocr", "tesseract", "none"] = "rapidocr"
+    # Used when image_ocr = "tesseract" (a locally installed Tesseract program).
+    tesseract_path: str = "tesseract"
 
     # Document intelligence: process a case in the API process right after the candidate submits.
     # Set false when a separate worker runs `python -m verifyai.cli process-documents`.

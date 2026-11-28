@@ -5,6 +5,8 @@ needs). Counts and identifiers only - no document text, field values or candidat
 * document_quality ........ documents:read  (latest analysis of each current document)
 * open_discrepancies ...... discrepancies:read  (latest comparison run, no human decision yet)
 * processing_status ....... documents:read
+* attention_cases ......... cases:read  (open cases a person should act on, oldest first)
+* reviewer_activity ....... cases:read  (recent human review actions; same data as case activity)
 """
 
 from __future__ import annotations
@@ -17,12 +19,14 @@ from sqlalchemy.orm import Session
 
 from verifyai.modules.cases.domain import EVIDENCE_CATALOGUE, CaseStatus, EvidenceType
 from verifyai.modules.cases.schemas import (
+    AttentionCase,
     DashboardOverview,
     DocumentQualityPanel,
     OpenDiscrepanciesPanel,
     ProcessingPanel,
     QualityIssue,
     RecentCase,
+    ReviewerActivity,
 )
 from verifyai.modules.identity.permissions import Permission
 from verifyai.modules.identity.service import Principal
@@ -158,6 +162,63 @@ def _open_discrepancies(db: Session) -> OpenDiscrepanciesPanel:
     )  # fmt: skip
 
 
+ATTENTION_LIMIT = 8
+ACTIVITY_LIMIT = 40  # grouped into a few lines by the UI
+REVIEWER_ACTIONS = (
+    "field.reviewed", "extraction_review.completed", "discrepancy.resolved",
+    "clarification.requested", "report.generated", "report.approved",
+)  # fmt: skip
+
+
+def _attention(db: Session) -> list[AttentionCase]:
+    rows = db.execute(
+        text(
+            """
+            SELECT * FROM (
+                SELECT c.id AS case_id, c.case_reference, k.full_name AS candidate_name, c.status,
+                       c.preliminary_outcome, u.full_name AS assigned_analyst_name,
+                       c.status_changed_at, c.due_date,
+                       CASE
+                         WHEN c.status = 'CLARIFICATION_REQUIRED' THEN 'CLARIFICATION_PENDING'
+                         WHEN c.preliminary_outcome = 'INCOMPLETE' THEN 'INCOMPLETE'
+                         WHEN c.preliminary_outcome = 'REVIEW_REQUIRED' THEN 'REVIEW_REQUIRED'
+                         WHEN c.status = 'EXTRACTION_REVIEW' THEN 'EXTRACTION_REVIEW'
+                         WHEN c.due_date < current_date THEN 'OVERDUE'
+                       END AS reason
+                FROM bgv_cases c
+                JOIN candidates k ON k.id = c.candidate_id
+                LEFT JOIN users u ON u.id = c.assigned_analyst_id
+                WHERE c.status = ANY(:open)
+            ) t
+            WHERE reason IS NOT NULL
+            ORDER BY status_changed_at, case_reference
+            LIMIT :n
+            """
+        ),
+        {"open": list(OPEN_STATUSES), "n": ATTENTION_LIMIT},
+    )
+    return [AttentionCase.model_validate(r._asdict()) for r in rows]
+
+
+def _reviewer_activity(db: Session) -> list[ReviewerActivity]:
+    rows = db.execute(
+        text(
+            """
+            SELECT l.occurred_at, l.action, u.full_name AS actor_name, c.id AS case_id,
+                   c.case_reference
+            FROM audit_logs l
+            JOIN bgv_cases c ON c.id = l.case_id
+            LEFT JOIN users u ON u.id = l.actor_id
+            WHERE l.action = ANY(:actions) AND l.actor_type = 'USER' AND l.outcome = 'SUCCESS'
+            ORDER BY l.occurred_at DESC
+            LIMIT :n
+            """
+        ),
+        {"actions": list(REVIEWER_ACTIONS), "n": ACTIVITY_LIMIT},
+    )
+    return [ReviewerActivity.model_validate(r._asdict()) for r in rows]
+
+
 def dashboard_overview(db: Session, actor: Principal) -> DashboardOverview:
     perms = actor.permissions
     docs_ok = Permission.DOCUMENTS_READ in perms
@@ -171,4 +232,6 @@ def dashboard_overview(db: Session, actor: Principal) -> DashboardOverview:
             _open_discrepancies(db) if Permission.DISCREPANCIES_READ in perms else None
         ),
         processing_status=_processing(db, analyses) if docs_ok else None,
+        attention_cases=_attention(db) if Permission.CASES_READ in perms else None,
+        reviewer_activity=_reviewer_activity(db) if Permission.CASES_READ in perms else None,
     )

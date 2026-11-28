@@ -27,7 +27,14 @@ _review = require_permission(Permission.REVIEWS_MANAGE)
 
 def processing_deps(request: Request) -> ProcessingDeps:
     state = request.app.state
-    return ProcessingDeps(state.sessionmaker, state.document_analyzer, state.document_storage)
+    from verifyai.modules.screening.service import screening_options
+
+    return ProcessingDeps(
+        state.sessionmaker,
+        state.document_analyzer,
+        state.document_storage,
+        screening_options(state.settings),
+    )
 
 
 @router.get("/intelligence", response_model=CaseIntelligence)

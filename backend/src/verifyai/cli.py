@@ -6,6 +6,8 @@
     python -m verifyai.cli seed-demo-scenarios     # synthetic Candidates A, B and C, end to end
     python -m verifyai.cli seed-demo-reports       # 12 synthetic DEMO/TEST cases with reports
     python -m verifyai.cli seed-demo-invite-links  # candidate links: active/expired/revoked/used
+    python -m verifyai.cli screen-documents        # screen documents that have no screening yet
+    python -m verifyai.cli seed-demo-screening     # synthetic cases showing screening indicators
     python -m verifyai.cli export-demo-documents   # write the demo documents to a folder
 
 Seeding uses the migration (schema-owner) connection and only ever inserts missing rows; it never
@@ -423,6 +425,71 @@ def _seed_demo_invite_links() -> int:
     return 1 if failed else 0
 
 
+def _screen_documents(rescreen_all: bool) -> int:
+    """Screens current documents with the schema-owner connection (all tenants), setting each
+    document's tenant context. Only inserts new screening runs."""
+    url = _env("VERIFYAI_MIGRATION_DATABASE_URL")
+    if not url:
+        print("Set VERIFYAI_MIGRATION_DATABASE_URL.", file=sys.stderr)
+        return 2
+    from verifyai.core.config import get_settings
+    from verifyai.modules.documents.storage import build_storage
+    from verifyai.modules.screening.domain import RunTrigger
+    from verifyai.modules.screening.models import DocumentScreeningRun
+    from verifyai.modules.screening.service import read_and_screen, screening_options
+
+    settings = get_settings()
+    storage = build_storage(settings)
+    engine = create_engine(url)
+    counts: dict[str, int] = {}
+    with Session(engine) as db:
+        docs = list(db.execute(
+            select(CandidateDocument).where(CandidateDocument.removed_at.is_(None))
+        ).scalars())  # fmt: skip
+        for doc in docs:
+            if (
+                not rescreen_all
+                and db.execute(
+                    select(DocumentScreeningRun.id).where(
+                        DocumentScreeningRun.document_id == doc.id
+                    )
+                ).first()
+            ):
+                continue
+            set_tenant_context(db, doc.organization_id, None)
+            run = read_and_screen(db, storage, doc, RunTrigger.BACKFILL,
+                                  **screening_options(settings),)  # fmt: skip
+            db.commit()
+            if run is not None:
+                counts[run.overall_result] = counts.get(run.overall_result, 0) + 1
+    engine.dispose()
+    print(f"Screened {sum(counts.values())} documents:")
+    for result, n in sorted(counts.items()):
+        print(f"  {result}: {n}")
+    return 0
+
+
+def _seed_demo_screening() -> int:
+    if (_env("VERIFYAI_ENVIRONMENT") or "").lower() != "development":
+        print("Refusing: VERIFYAI_ENVIRONMENT must be 'development'.", file=sys.stderr)
+        return 2
+    password = _env("VERIFYAI_SEED_PASSWORD")
+    if not password:
+        print("Set VERIFYAI_SEED_PASSWORD and run seed-dev first.", file=sys.stderr)
+        return 2
+    from verifyai.core.config import get_settings
+    from verifyai.demo.screening_scenarios import run_screening_scenarios
+
+    for r in run_screening_scenarios(get_settings(), password):
+        if r.skipped:
+            print(f"{r.key} {r.candidate}: already present (skipped)")
+        else:
+            print(
+                f"{r.key} {r.candidate}: {r.case_reference} status={r.status} outcome={r.outcome}"
+            )
+    return 0
+
+
 def show_dev_mailbox(directory: Path, to: str | None, limit: int) -> int:
     """Print the newest captured messages. Local developer use only: the output contains the
     single-use links, exactly as the email would."""
@@ -481,6 +548,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Create 4 synthetic DEMO/TEST candidate links (active, expired, revoked, used) "
         "through the app (development only; idempotent)",
     )
+    screen = sub.add_parser(
+        "screen-documents",
+        help="Run local document screening for current documents that have no screening run "
+        "(e.g. uploaded before screening existed). Creates new runs; never changes old ones.",
+    )
+    screen.add_argument("--all", action="store_true", help="Screen every current document again")
+    sub.add_parser(
+        "seed-demo-screening",
+        help="Create 2 synthetic DEMO/TEST cases that show screening indicators (development only)",
+    )
     mailbox = sub.add_parser(
         "dev-mailbox",
         help="Show emails captured by the development mailbox (they were NOT delivered)",
@@ -500,10 +577,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "process-documents":
         from verifyai.main import create_app
         from verifyai.modules.intelligence.pipeline import ProcessingDeps, run_pending
+        from verifyai.modules.screening.service import screening_options
 
         app = create_app()
         deps = ProcessingDeps(
-            app.state.sessionmaker, app.state.document_analyzer, app.state.document_storage
+            app.state.sessionmaker,
+            app.state.document_analyzer,
+            app.state.document_storage,
+            screening_options(app.state.settings),
         )
         print(run_pending(deps))
         return 0
@@ -540,6 +621,12 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "seed-demo-invite-links":
         return _seed_demo_invite_links()
+
+    if args.command == "screen-documents":
+        return _screen_documents(rescreen_all=args.all)
+
+    if args.command == "seed-demo-screening":
+        return _seed_demo_screening()
 
     if args.command == "generate-document-key":
         from verifyai.modules.documents.storage import generate_key

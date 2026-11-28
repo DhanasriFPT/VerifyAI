@@ -42,7 +42,7 @@ export function DataTable<T>({
 
   return (
     <div className="overflow-hidden rounded-md border border-border bg-card">
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full border-collapse text-left text-body">
           <caption className="sr-only">{caption}</caption>
           <thead className="bg-canvas">

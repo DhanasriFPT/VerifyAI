@@ -13,27 +13,30 @@ import {
 } from '../../test/utils';
 import { breadcrumbsFor, NAV_ITEMS } from './navigation';
 
+// Grouped: Dashboard | BGV Management | Document Intelligence | Administration.
 const ALL_NAV = [
   'Dashboard',
   'Candidates',
   'BGV Cases',
-  'Documents',
-  'Preliminary Reviews',
-  'Discrepancies',
-  'AI Assistant',
+  'Human Review',
   'Reports',
-  'Administration',
+  'AI Assistant',
+  'Documents',
+  'Discrepancies',
+  'Reference Templates',
+  'Users and Roles',
+  'Audit Trail',
 ];
 
 async function navLabels() {
   const nav = await screen.findByRole('navigation', { name: 'Main navigation' });
   return within(nav)
     .getAllByRole('link')
-    .map((l) => l.textContent);
+    .map((l) => l.textContent?.replace(/Soon$/, '')); // planned modules carry a "Soon" tag
 }
 
 describe('Navigation by role', () => {
-  it('defines the nine approved navigation items in order', () => {
+  it('defines the approved navigation items in order', () => {
     expect(NAV_ITEMS.map((n) => n.label)).toEqual(ALL_NAV);
   });
 
@@ -43,9 +46,9 @@ describe('Navigation by role', () => {
     [
       'BGV_ANALYST',
       ME_ANALYST,
-      ['Dashboard', 'Candidates', 'BGV Cases', 'Documents', 'Preliminary Reviews', 'Discrepancies', 'AI Assistant', 'Reports'],
+      ['Dashboard', 'Candidates', 'BGV Cases', 'Human Review', 'Reports', 'AI Assistant', 'Documents', 'Discrepancies', 'Reference Templates'],
     ],
-    ['AUDITOR', ME_AUDITOR, ['Dashboard', 'BGV Cases', 'Documents', 'Discrepancies', 'Reports', 'Administration']],
+    ['AUDITOR', ME_AUDITOR, ['Dashboard', 'BGV Cases', 'Reports', 'Documents', 'Discrepancies', 'Reference Templates', 'Audit Trail']],
   ])('%s sees only permitted items', async (_role, me, expected) => {
     signedInAs(me);
     renderWithProviders(<AppRoutes />, { route: '/' });
@@ -58,18 +61,47 @@ describe('Navigation by role', () => {
     expect(await screen.findByText('You do not have access to this page')).toBeVisible();
   });
 
-  it('placeholder areas say they are not available yet instead of showing mock data', async () => {
-    signedInAs(ME_ANALYST);
+  it('every navigation area is a real page (no placeholders left)', async () => {
+    signedInAs(ME_ANALYST, {
+      '/discrepancies': { status: 200, body: { summary: { total: 0, open: 0, follow_up: 0, resolved: 0, by_severity: {}, by_title: {} }, items: [] } },
+    });
     renderWithProviders(<AppRoutes />, { route: '/discrepancies' });
     expect(await screen.findByRole('heading', { name: 'Discrepancies', level: 1 })).toBeVisible();
-    expect(screen.getByText('Not available yet')).toBeVisible();
+    expect(await screen.findByText('No findings need a decision')).toBeVisible();
+    expect(screen.queryByText('Not available yet')).toBeNull();
   });
 
-  it('redirects the earlier /users URL to Administration', async () => {
+  it('opens Users and Roles from the earlier /admin URL', async () => {
     signedInAs(ME_ADMIN);
-    renderWithProviders(<AppRoutes />, { route: '/users' });
-    expect(await screen.findByRole('heading', { name: 'Administration', level: 1 })).toBeVisible();
-    expect(screen.getByRole('tab', { name: 'Users' })).toBeVisible();
+    renderWithProviders(<AppRoutes />, { route: '/admin' });
+    expect(await screen.findByRole('heading', { name: 'Users and Roles', level: 1 })).toBeVisible();
+  });
+
+  it('sends auditors from /admin to the Audit Trail', async () => {
+    signedInAs(ME_AUDITOR);
+    renderWithProviders(<AppRoutes />, { route: '/admin' });
+    expect(await screen.findByRole('heading', { name: 'Audit Trail', level: 1 })).toBeVisible();
+  });
+
+  it('groups the sidebar and can collapse it to icons with labels kept accessible', async () => {
+    signedInAs(ME_ADMIN);
+    renderWithProviders(<AppRoutes />, { route: '/' });
+    const nav = await screen.findByRole('navigation', { name: 'Main navigation' });
+    for (const group of ['BGV Management', 'Document Intelligence', 'Administration']) {
+      expect(within(nav).getByRole('list', { name: group })).toBeVisible();
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(within(nav).getByRole('link', { name: 'BGV Cases' })).toBeVisible();
+    expect(within(nav).getByRole('link', { name: 'Documents' })).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+  });
+
+  it('Human Review shows the review queues instead of a placeholder', async () => {
+    signedInAs(ME_ANALYST);
+    renderWithProviders(<AppRoutes />, { route: '/reviews' });
+    expect(await screen.findByRole('heading', { name: 'Human Review', level: 1 })).toBeVisible();
+    expect(await screen.findByRole('tab', { name: /My queue/ })).toBeVisible();
+    expect(screen.queryByText('Not available yet')).toBeNull();
   });
 });
 
@@ -84,7 +116,7 @@ describe('Top navigation', () => {
 
   it('breadcrumbsFor handles root, sections and unknown paths', () => {
     expect(breadcrumbsFor('/')).toEqual([{ label: 'Dashboard' }]);
-    expect(breadcrumbsFor('/admin')).toEqual([{ label: 'Dashboard', to: '/' }, { label: 'Administration' }]);
+    expect(breadcrumbsFor('/users')).toEqual([{ label: 'Dashboard', to: '/' }, { label: 'Users and Roles' }]);
     expect(breadcrumbsFor('/nope').at(-1)).toEqual({ label: 'Page not found' });
   });
 

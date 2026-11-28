@@ -45,7 +45,10 @@ from verifyai.modules.intelligence.mock_handlers import register_mock_handlers
 from verifyai.modules.intelligence.ocr import CompositeOcrEngine, build_image_ocr
 from verifyai.modules.intelligence.router import router as intelligence_router
 from verifyai.modules.reports.router import router as reports_router
+from verifyai.modules.screening.router import router as screening_router
+from verifyai.modules.templates.router import router as templates_router
 from verifyai.modules.users.router import router as users_router
+from verifyai.modules.worklists.router import router as worklists_router
 
 API_PREFIX = "/api/v1"
 
@@ -92,7 +95,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         register_assistant_handlers(provider)  # deterministic grounded case answers
     app.state.ai_gateway = AIGateway(provider)
     app.state.document_analyzer = DocumentAnalyzer(
-        app.state.ai_gateway, CompositeOcrEngine(image=build_image_ocr(settings.image_ocr))
+        app.state.ai_gateway,
+        CompositeOcrEngine(image=build_image_ocr(settings.image_ocr, settings.tesseract_path)),
     )
     app.state.notifier = build_notifier(settings)
     app.state.assistant_limiter = SlidingWindowLimiter(
@@ -118,7 +122,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for r in (
         dashboard_router, candidates_router, cases_router, documents_router,
         intelligence_router, discrepancies_router, review_router, reports_router,
-        assistant_router, users_router, audit_router,
+        screening_router, templates_router, worklists_router, assistant_router, users_router,
+        audit_router,
     ):  # fmt: skip
         protected.include_router(r)
     api.include_router(protected)

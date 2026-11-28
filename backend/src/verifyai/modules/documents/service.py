@@ -192,7 +192,11 @@ def _check_and_scan(
     base = {"document_type": document_type, "size_bytes": len(incoming.data)}
     try:
         checked = validate_upload(
-            incoming.filename, incoming.declared_type, incoming.data, settings.document_max_bytes
+            incoming.filename,
+            incoming.declared_type,
+            incoming.data,
+            settings.document_max_bytes,
+            max_pages=settings.document_max_pages,
         )
     except UploadRejectedError as exc:
         raise _reject(db, p, ip, exc.code, exc.message, exc.status_code, base) from exc

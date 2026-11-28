@@ -68,6 +68,9 @@ class FakeClamd(socketserver.BaseRequestHandler):
         command = b""
         while not command.endswith(b"\0"):
             command += f.read(1)
+        if command == b"zVERSION\0":
+            self.request.sendall(b"ClamAV 1.4.1/27470/Tue Nov 18 09:00:00 2026\0")
+            return
         assert command == b"zINSTREAM\0"
         data = b""
         while True:
@@ -92,7 +95,9 @@ def test_clamd_clean_and_infected() -> None:
     with serve(FakeClamd) as port:
         scanner = ClamdScanner("127.0.0.1", port, timeout=5)
         clean = scanner.scan(b"%PDF-1.4 synthetic")
-        assert (clean.verdict, clean.engine, clean.signature) == (ScanVerdict.CLEAN, "clamd", None)
+        assert (clean.verdict, clean.signature) == (ScanVerdict.CLEAN, None)
+        # Engine and signature-database versions are recorded with every scan.
+        assert clean.engine == "ClamAV 1.4.1 sigs 27470 (Tue Nov 18 09:00:00 2026)"
         bad = scanner.scan(b"%PDF " + EICAR_SIGNATURE)
         assert (bad.verdict, bad.signature) == (ScanVerdict.INFECTED, "Eicar-Test-Signature")
 

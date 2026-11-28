@@ -13,6 +13,11 @@ export interface DashboardSummary {
   clarification_pending: number;
   ready_for_human_verification: number;
   completed_preliminary_reviews: number;
+  /** Open cases by preliminary outcome (closed and cancelled cases excluded). */
+  no_mismatch_detected: number;
+  incomplete: number;
+  /** Current documents of open cases with values awaiting review or a reading-quality issue. */
+  documents_requiring_review: number;
 }
 
 export interface QueueItem {
@@ -55,6 +60,21 @@ export interface QualityIssue {
   quality: 'LOW_QUALITY' | 'INCOMPLETE' | 'UNREADABLE';
 }
 
+export type AttentionReason = 'REVIEW_REQUIRED' | 'INCOMPLETE' | 'CLARIFICATION_PENDING' | 'EXTRACTION_REVIEW' | 'OVERDUE';
+
+export interface AttentionCase extends QueueItem {
+  reason: AttentionReason;
+  due_date: string | null;
+}
+
+export interface ReviewerActivity {
+  occurred_at: string;
+  action: string;
+  actor_name: string | null;
+  case_id: string;
+  case_reference: string;
+}
+
 export interface DashboardOverview {
   recent_cases: QueueItem[] | null;
   document_quality: { counts: Record<string, number>; issues: QualityIssue[] } | null;
@@ -67,6 +87,8 @@ export interface DashboardOverview {
     analyses_last_7_days_failed: number;
     documents_awaiting_analysis: number;
   } | null;
+  attention_cases?: AttentionCase[] | null;
+  reviewer_activity?: ReviewerActivity[] | null;
 }
 
 export function useDashboardOverview() {

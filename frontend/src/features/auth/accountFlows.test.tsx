@@ -61,7 +61,7 @@ describe('Organization registration', () => {
     expect(spy.mock.calls.some(([url]) => String(url).endsWith('/auth/register-organization'))).toBe(false);
   });
 
-  it('registers without sending any role and opens Administration as the new admin', async () => {
+  it('registers without sending any role and opens Users and Roles as the new admin', async () => {
     let registered = false;
     const spy = mockFetch((url) => {
       if (url.endsWith('/auth/register-organization')) {
@@ -75,7 +75,7 @@ describe('Organization registration', () => {
     });
     renderWithProviders(<AppRoutes />, { route: '/register' });
     await fillRegistration();
-    expect(await screen.findByRole('heading', { name: 'Administration', level: 1 })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'Users and Roles', level: 1 })).toBeVisible();
     const body = bodyOf(spy, '/auth/register-organization');
     expect(Object.keys(body).sort()).toEqual(['admin_name', 'company_domain', 'organization_name', 'password', 'work_email']);
     expect(body).not.toHaveProperty('role');

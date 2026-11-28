@@ -31,6 +31,7 @@ from verifyai.modules.cases.domain import (
 )
 from verifyai.modules.cases.models import BgvCase
 from verifyai.modules.discrepancies import review as rv
+from verifyai.modules.discrepancies.enrichment import assess
 from verifyai.modules.discrepancies.evidence import digest, load_case_evidence, pending_value_count
 from verifyai.modules.discrepancies.models import ComparisonRun, Discrepancy
 from verifyai.modules.discrepancies.rules import EngineResult, evaluate
@@ -103,6 +104,7 @@ def _run_out(db: Session, run: ComparisonRun) -> ComparisonRunOut:
                 subject_id=d.subject_id, field_name=d.field_name, rule_id=d.rule_id,
                 title=d.title, explanation=d.explanation,
                 evidence=[EvidenceRefOut.model_validate(e) for e in d.evidence],
+                severity=d.severity, recommended_action=d.recommended_action, details=d.details,
             )
             for d in rows
         ],
@@ -159,7 +161,9 @@ def _persist(
     )  # fmt: skip
     db.add(run)
     db.flush()
+    regions = _field_regions(db, result.findings)
     for i, f in enumerate(result.findings):
+        a = assess(f, regions)
         db.add(
             Discrepancy(
                 organization_id=case.organization_id, case_id=case.id, run_id=run.id,
@@ -167,10 +171,33 @@ def _persist(
                 subject_type=f.subject_type.value, subject_id=f.subject_id,
                 field_name=f.field_name, rule_id=f.rule_id, title=f.title,
                 explanation=f.explanation, evidence=[e.as_dict() for e in f.evidence],
+                severity=a.severity, recommended_action=a.recommended_action, details=a.details,
             )
         )  # fmt: skip
     db.flush()
     return run
+
+
+def _field_regions(db: Session, findings: Any) -> dict[str, Any]:
+    """Bounding boxes of the extracted fields that findings cite (when the reading has one)."""
+    import uuid as _uuid
+
+    from verifyai.modules.intelligence.models import ExtractedField
+
+    ids = set()
+    for f in findings:
+        for e in f.evidence:
+            if e.field_id:
+                try:
+                    ids.add(_uuid.UUID(e.field_id))
+                except ValueError:
+                    continue
+    if not ids:
+        return {}
+    rows = db.execute(
+        select(ExtractedField.id, ExtractedField.bounding_box).where(ExtractedField.id.in_(ids))
+    ).all()
+    return {str(i): box for i, box in rows if box}
 
 
 def _run(

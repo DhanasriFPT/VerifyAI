@@ -105,6 +105,12 @@ class AuditAction(StrEnum):
     PROCESSING_FAILED = "processing.failed"
     PROCESSING_BLOCKED_NO_CONSENT = "processing.blocked_no_consent"
     DOCUMENT_ANALYZED = "document.analyzed"
+    # Automated document screening (local checks; never a verdict).
+    DOCUMENT_SCREENED = "document.screened"
+    DOCUMENT_SCREENING_REQUESTED = "document.screening_requested"
+    SCREENING_ARTIFACT_VIEWED = "screening.artifact_viewed"
+    TEMPLATE_CREATED = "template.created"
+    TEMPLATE_RETIRED = "template.retired"
     ANALYSIS_VIEWED = "analysis.viewed"
     FIELD_REVIEWED = "field.reviewed"
     # Preliminary comparison (deterministic rules)

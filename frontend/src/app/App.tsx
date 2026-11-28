@@ -1,5 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AdministrationPage } from '../features/admin/AdministrationPage';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { AdminRedirect, AuditTrailPage, UsersAdminPage } from '../features/admin/AdministrationPage';
 import { AssistantPage } from '../features/assistant/AssistantPage';
 import { CaseAssistantPage } from '../features/assistant/CaseAssistantPage';
 import { CandidateInvitationPage } from '../features/candidate-portal/CandidateInvitationPage';
@@ -22,8 +22,14 @@ import { PreliminaryReportPage } from '../features/discrepancies/PreliminaryRepo
 import { PreliminaryReviewPage } from '../features/discrepancies/PreliminaryReviewPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
 import { ExtractionReviewPage } from '../features/review/ExtractionReviewPage';
+import { HumanReviewPage } from '../features/review/HumanReviewPage';
 import { AppShell } from '../features/shell/AppShell';
 import { ModulePlaceholderPage } from '../features/shell/ModulePlaceholderPage';
+import { TemplateDetailPage } from '../features/templates/TemplateDetailPage';
+import { TemplateEditorPage } from '../features/templates/TemplateEditorPage';
+import { TemplatesPage } from '../features/templates/TemplatesPage';
+import { DiscrepanciesListPage } from '../features/worklists/DiscrepanciesListPage';
+import { DocumentsListPage } from '../features/worklists/DocumentsListPage';
 import { NAV_ITEMS } from '../features/shell/navigation';
 import { NotFoundPage } from './NotFoundPage';
 import { Providers } from './providers';
@@ -31,11 +37,16 @@ import { ROUTER_FUTURE } from './queryClient';
 
 const PAGES: Record<string, () => JSX.Element> = {
   '/': () => <DashboardPage />,
-  '/admin': () => <AdministrationPage />,
   '/assistant': () => <AssistantPage />,
   '/candidates': () => <CandidateListPage />,
   '/cases': () => <CaseListPage />,
   '/reports': () => <ReportsPage />,
+  '/reviews': () => <HumanReviewPage />,
+  '/users': () => <UsersAdminPage />,
+  '/audit': () => <AuditTrailPage />,
+  '/templates': () => <TemplatesPage />,
+  '/documents': () => <DocumentsListPage />,
+  '/discrepancies': () => <DiscrepanciesListPage />,
 };
 
 /** Sub-pages below a navigation item: [path, permission, page]. */
@@ -48,6 +59,9 @@ const SUB_PAGES: Array<[string, Permission, () => JSX.Element]> = [
   ['cases/:caseId/preliminary-review', 'discrepancies:read', () => <PreliminaryReviewPage />],
   ['cases/:caseId/report', 'reports:read', () => <PreliminaryReportPage />],
   ['cases/:caseId/assistant', 'assistant:use', () => <CaseAssistantPage />],
+  ['templates/new', 'templates:manage', () => <TemplateEditorPage />],
+  ['templates/:templateId', 'templates:read', () => <TemplateDetailPage />],
+  ['templates/:templateId/new-version', 'templates:manage', () => <TemplateEditorPage />],
 ];
 
 export function AppRoutes() {
@@ -95,9 +109,8 @@ export function AppRoutes() {
             }
           />
         ))}
-        {/* Earlier URLs for user and audit administration. */}
-        <Route path="users" element={<Navigate to="/admin" replace />} />
-        <Route path="audit" element={<Navigate to="/admin" replace />} />
+        {/* Earlier URL for administration: opens Users and Roles or Audit Trail. */}
+        <Route path="admin" element={<AdminRedirect />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

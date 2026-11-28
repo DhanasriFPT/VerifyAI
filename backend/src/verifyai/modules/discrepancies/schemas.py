@@ -36,6 +36,13 @@ class DiscrepancyOut(BaseModel):
     title: str
     explanation: str
     evidence: list[EvidenceRefOut] = Field(min_length=1)
+    severity: str | None = Field(
+        None, description="INFORMATIONAL, LOW, MEDIUM or HIGH (never a verdict)"
+    )
+    recommended_action: str | None = None
+    details: dict[str, Any] | None = Field(
+        None, description="Declared and document values, normalised forms, difference, sources"
+    )
 
 
 class MatrixCellOut(BaseModel):

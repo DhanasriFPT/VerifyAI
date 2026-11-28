@@ -21,6 +21,9 @@ ZERO = {
     "clarification_pending": 0,
     "ready_for_human_verification": 0,
     "completed_preliminary_reviews": 0,
+    "no_mismatch_detected": 0,
+    "incomplete": 0,
+    "documents_requiring_review": 0,
 }
 
 
@@ -59,6 +62,10 @@ def test_summary_metric_definitions(client: TestClient, make_tenant, make_case) 
         "clarification_pending": 1,
         "ready_for_human_verification": 1,
         "completed_preliminary_reviews": 1,
+        # Open cases only: the READY_FOR_AUTHORITATIVE_VERIFICATION case is closed.
+        "no_mismatch_detected": 0,
+        "incomplete": 1,
+        "documents_requiring_review": 0,  # no documents in these status-only cases
     }
 
 
