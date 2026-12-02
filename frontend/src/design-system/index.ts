@@ -12,6 +12,7 @@ export { FileUploader } from './FileUploader';
 export { DEFAULT_DOCUMENT_RULE, formatBytes, validateFiles, type FileRule } from './fileRules';
 export { Input } from './Input';
 export { MetricCard } from './MetricCard';
+export { PasswordInput } from './PasswordInput';
 export {
   OUTCOME_PRECEDENCE,
   OUTCOME_PRESENTATION,

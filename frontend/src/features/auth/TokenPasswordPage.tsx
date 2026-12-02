@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
-import { Alert, Button, Input } from '../../design-system';
+import { Alert, Button, PasswordInput } from '../../design-system';
 import { ApiError } from '../../lib/api';
 import { linkClass } from '../../lib/linkStyles';
 import { fieldErrors } from '../../lib/problems';
@@ -106,18 +106,16 @@ export function TokenPasswordPage({ kind }: { kind: 'reset' | 'activate' }) {
               )}
             </Alert>
           )}
-          <Input
+          <PasswordInput
             label="New password"
-            type="password"
             autoComplete="new-password"
             required
             hint={`At least ${MIN_PASSWORD} characters. A long passphrase is best.`}
             error={errors.password?.message ?? serverField}
             {...register('password')}
           />
-          <Input
+          <PasswordInput
             label="Confirm new password"
-            type="password"
             autoComplete="new-password"
             required
             error={errors.confirm?.message}

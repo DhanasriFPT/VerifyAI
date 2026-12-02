@@ -6,6 +6,7 @@ import { axeViolations } from '../test/utils';
 import { Button } from './Button';
 import { Checkbox } from './Checkbox';
 import { Input } from './Input';
+import { PasswordInput } from './PasswordInput';
 import { RadioGroup } from './RadioGroup';
 import { Select } from './Select';
 import { Textarea } from './Textarea';
@@ -44,6 +45,30 @@ describe('Input / Select / Textarea', () => {
     await userEvent.type(area, 'Joining date differs');
     expect(area).toHaveValue('Joining date differs');
     expect(area).toHaveAccessibleDescription('Required');
+  });
+});
+
+describe('PasswordInput', () => {
+  it('is hidden by default and the eye button shows and hides it without submitting', async () => {
+    const onSubmit = vi.fn();
+    const { container } = render(
+      <form onSubmit={onSubmit}>
+        <PasswordInput label="New password" />
+        <PasswordInput label="Confirm new password" />
+      </form>,
+    );
+    const input = screen.getByLabelText('New password');
+    await userEvent.type(input, 'synthetic-pass');
+    expect(input).toHaveAttribute('type', 'password');
+    await userEvent.click(screen.getByRole('button', { name: 'Show new password' }));
+    expect(input).toHaveAttribute('type', 'text');
+    expect(input).toHaveValue('synthetic-pass');
+    // Each field is controlled separately.
+    expect(screen.getByLabelText('Confirm new password')).toHaveAttribute('type', 'password');
+    expect(await axeViolations(container)).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Hide new password' }));
+    expect(input).toHaveAttribute('type', 'password');
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });
 

@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
-import { Alert, Button, Input, LoadingState } from '../../design-system';
+import { Alert, Button, Input, LoadingState, PasswordInput } from '../../design-system';
 import { ApiError } from '../../lib/api';
 import { linkClass } from '../../lib/linkStyles';
 import { fieldErrors } from '../../lib/problems';
@@ -125,18 +125,16 @@ export function RegisterOrganizationPage() {
           error={errors.work_email?.message ?? server.work_email}
           {...register('work_email')}
         />
-        <Input
+        <PasswordInput
           label="Password"
-          type="password"
           autoComplete="new-password"
           required
           hint={`At least ${MIN_PASSWORD} characters. A long passphrase is best.`}
           error={errors.password?.message ?? server.password}
           {...register('password')}
         />
-        <Input
+        <PasswordInput
           label="Confirm password"
-          type="password"
           autoComplete="new-password"
           required
           error={errors.confirm?.message}

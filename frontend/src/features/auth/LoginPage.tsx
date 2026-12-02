@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
-import { Alert, Button, LoadingState, Input } from '../../design-system';
+import { Alert, Button, LoadingState, Input, PasswordInput } from '../../design-system';
 import { ApiError } from '../../lib/api';
 import { linkClass } from '../../lib/linkStyles';
 import { AuthLayout } from './AuthLayout';
@@ -68,9 +68,8 @@ export function LoginPage() {
           error={errors.email?.message}
           {...register('email')}
         />
-        <Input
+        <PasswordInput
           label="Password"
-          type="password"
           autoComplete="current-password"
           required
           error={errors.password?.message}
