@@ -136,6 +136,9 @@ class CaseCandidate(BaseModel):
     department: str | None
     location: str | None
     expected_joining_date: date | None
+    zoho_employee_id: str | None = Field(
+        default=None, description="Zoho People employee ID when imported from Zoho People."
+    )
 
 
 class ConsentSummary(BaseModel):

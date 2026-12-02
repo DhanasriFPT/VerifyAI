@@ -24,6 +24,8 @@ class Permission(StrEnum):
     QUEUES_VIEW = "queues:view"
     CANDIDATES_READ = "candidates:read"
     CANDIDATES_MANAGE = "candidates:manage"
+    # Preview/import employees from a connected HR system (Zoho People).
+    CANDIDATES_IMPORT = "candidates:import"
     CASES_READ = "cases:read"
     CASES_MANAGE = "cases:manage"
     DOCUMENTS_READ = "documents:read"
@@ -39,6 +41,11 @@ class Permission(StrEnum):
     # Internal reference templates (organisation samples used for layout comparison).
     TEMPLATES_READ = "templates:read"
     TEMPLATES_MANAGE = "templates:manage"
+    # External HR-system integrations (Zoho People): settings, connection, sync history.
+    INTEGRATIONS_READ = "integrations:read"
+    INTEGRATIONS_MANAGE = "integrations:manage"
+    # Send a case's preliminary BGV status to the linked HR system (Zoho People).
+    INTEGRATIONS_SYNC = "integrations:sync"
 
 
 STAFF_ROLES = frozenset(
@@ -55,9 +62,11 @@ ROLE_PERMISSIONS: dict[RoleCode, frozenset[Permission]] = {
     | {
         Permission.CANDIDATES_READ,
         Permission.CANDIDATES_MANAGE,
+        Permission.CANDIDATES_IMPORT,
         Permission.CASES_READ,
         Permission.CASES_MANAGE,
         Permission.REPORTS_READ,
+        Permission.INTEGRATIONS_SYNC,
     },
     # Analysts work the review queues: documents, extraction, discrepancies, reports, assistant.
     RoleCode.BGV_ANALYST: _STAFF_BASE
@@ -83,6 +92,7 @@ ROLE_PERMISSIONS: dict[RoleCode, frozenset[Permission]] = {
         Permission.REPORTS_READ,
         Permission.AUDIT_READ,
         Permission.TEMPLATES_READ,
+        Permission.INTEGRATIONS_READ,
     },
     # Candidates use the separate, case-scoped candidate portal (invitation-based).
     RoleCode.CANDIDATE: frozenset(),

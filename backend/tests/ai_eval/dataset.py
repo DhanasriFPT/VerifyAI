@@ -31,6 +31,12 @@ def _pdf(*pages: list[str]) -> bytes:
     return files.text_pdf(list(pages))
 
 
+# Every field a resume is asked for (Zoho Milestone 6); null unless stated.
+RESUME_NULLS: dict[str, str | None] = dict.fromkeys(
+    ["candidateName", "dateOfBirth", "employerName", "designation", "startDate", "endDate",
+     "degree", "university", "institution", "graduationYear"]
+)  # fmt: skip
+
 EMPLOYMENT_NULLS = dict.fromkeys(
     ["candidateName", "employerName", "employeeId", "designation", "startDate", "endDate",
      "issueDate"]
@@ -299,7 +305,76 @@ CASES: list[EvalCase] = [
         ),
         Q.READABLE,
         C.RESUME,
-        {"candidateName": "ANANYA RAO"},
+        {
+            **RESUME_NULLS,
+            "candidateName": "ANANYA RAO",
+            "employerName": "NORTHWIND ANALYTICS PVT LTD",
+            "designation": "Software Engineer",
+            # "2019 - 2023" has no months: not precise enough to be a date -> null, never guessed.
+            "degree": "B.Tech",
+            "institution": "EXAMPLE INSTITUTE OF TECHNOLOGY",
+            "graduationYear": "2019",
+        },
+    ),
+    EvalCase(
+        "resume-month-dates",
+        E.RESUME,
+        _pdf(
+            [
+                "Priya Sharma",
+                "Curriculum Vitae",
+                "Date of Birth: 12/04/1998",
+                "Professional Summary",
+                "Engineer who worked as a Team Lead from 01/01/2015 to 01/01/2016 on projects.",
+                "Work Experience",
+                "Senior Software Engineer",
+                "ABC Technologies Pvt Ltd | Jan 2021 - Dec 2023",
+                "Built data pipelines for analytics",
+                "Northwind Pvt Ltd, Software Engineer, Jun 2019 - Dec 2020",
+                "Education",
+                "Bachelor of Technology in Computer Science, ABC University, 2019",
+                "Skills",
+                "Python, SQL",
+            ]
+        ),
+        Q.READABLE,
+        C.RESUME,
+        {
+            **RESUME_NULLS,
+            "candidateName": "PRIYA SHARMA",
+            "dateOfBirth": "1998-04-12",
+            # The most recent entry only; the summary sentence is not the employment record.
+            "employerName": "ABC TECHNOLOGIES PVT LTD",
+            "designation": "Senior Software Engineer",
+            "startDate": "2021-01",
+            "endDate": "2023-12",
+            "degree": "Bachelor of Technology",
+            "university": "ABC UNIVERSITY",
+            "graduationYear": "2019",
+        },
+        tags=("resume_sections",),
+    ),
+    EvalCase(
+        "resume-unstructured",
+        E.RESUME,
+        _pdf(
+            [
+                "Kavya Menon",
+                "Curriculum Vitae",
+                "Professional Summary",
+                "Freelance designer working with small studios for several years.",
+                "Experience",
+                "Freelance work for various clients",
+                "Since early 2020, mostly remote",
+                "Education",
+                "Studied design through online courses",
+            ]
+        ),
+        Q.READABLE,
+        C.RESUME,
+        # Nothing clearly structured: only the name; no employer, title, date or degree is guessed.
+        {**RESUME_NULLS, "candidateName": "KAVYA MENON"},
+        tags=("resume_sections", "no_hallucination"),
     ),
     EvalCase(
         "other-rent-receipt",
@@ -315,7 +390,7 @@ CASES: list[EvalCase] = [
         ),
         Q.READABLE,
         C.OTHER,
-        {"candidateName": None},
+        dict(RESUME_NULLS),
         tags=("falls_back_to_declared_fields",),
     ),
     EvalCase(

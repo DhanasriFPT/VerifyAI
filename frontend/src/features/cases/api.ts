@@ -67,6 +67,8 @@ export interface CaseDetail extends CaseSummary {
     department: string | null;
     location: string | null;
     expected_joining_date: string | null;
+    /** Zoho People employee ID when the candidate was imported from Zoho People. */
+    zoho_employee_id?: string | null;
   };
   required_evidence: EvidenceOption[];
   invitation: InvitationSummary;
@@ -151,6 +153,8 @@ export interface CandidateSubmission {
   }>;
   information_completed_at: string | null;
   submitted_at: string | null;
+  /** The candidate's latest answer about the details HR holds. */
+  record_review?: { confirmed: boolean; note: string | null; reviewed_at: string } | null;
 }
 
 export function documentContentUrl(caseId: string, doc: StaffDocument, versionId = doc.current_version.id) {

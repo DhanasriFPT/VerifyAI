@@ -18,6 +18,7 @@ from verifyai.modules.discrepancies.review_schemas import (
     ReportApprovalIn,
     ReportView,
     ResolutionIn,
+    ReviewNoteIn,
 )
 from verifyai.modules.identity.deps import client_ip, require_permission
 from verifyai.modules.identity.permissions import Permission
@@ -49,6 +50,17 @@ def resolve(
 ) -> DiscrepancyReviewOut:  # fmt: skip
     """Record a human decision (a new version; earlier decisions are kept)."""
     return rv.resolve(db, actor, case_id, discrepancy_id, body, client_ip(request))
+
+
+@router.post(
+    "/discrepancies/{discrepancy_id}/notes", response_model=DiscrepancyReviewOut, status_code=201
+)
+def add_note(
+    case_id: uuid.UUID, discrepancy_id: uuid.UUID, body: ReviewNoteIn, request: Request,
+    actor: Principal = Depends(_act), db: Session = Depends(get_db),
+) -> DiscrepancyReviewOut:  # fmt: skip
+    """Add an internal comment, or escalate the finding to an administrator."""
+    return rv.add_note(db, actor, case_id, discrepancy_id, body, client_ip(request))
 
 
 @router.get("/clarifications", response_model=list[ClarificationOut])

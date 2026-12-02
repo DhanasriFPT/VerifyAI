@@ -6,6 +6,7 @@ export type Permission =
   | 'queues:view'
   | 'candidates:read'
   | 'candidates:manage'
+  | 'candidates:import'
   | 'cases:read'
   | 'cases:manage'
   | 'documents:read'
@@ -18,7 +19,10 @@ export type Permission =
   | 'users:manage'
   | 'audit:read'
   | 'templates:read'
-  | 'templates:manage';
+  | 'templates:manage'
+  | 'integrations:read'
+  | 'integrations:manage'
+  | 'integrations:sync';
 
 export interface Me {
   user: { id: string; email: string; full_name: string };

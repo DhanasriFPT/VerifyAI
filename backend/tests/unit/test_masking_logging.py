@@ -64,3 +64,24 @@ def test_logging_filter_masks_message_args_and_extras() -> None:
     assert "100123456789" not in stream.getvalue() and "s3cret" not in stream.getvalue()
     assert record["msg"] == "uan XXXXXXXX6789 for x***@corp.example.com"
     assert record["password"] == REDACTED
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "refresh 1000.rt.0123456789abcdef0123456789abcdef failed",
+        "token=1000.8cb99d0000000000000009be93.9b8f000000000000000f",
+        "Authorization: Zoho-oauthtoken 1000.at.ffff",
+        "header Bearer eyJhbGciOiJIUzI1NiJ9.abc",
+        "secret zwh_AbCdEfGhIjKlMnOpQrStUvWxYz012345",
+    ],
+)
+def test_integration_secrets_are_redacted(raw: str) -> None:
+    masked = mask_text(raw)
+    assert "[REDACTED]" in masked
+    for secret in ("0123456789abcdef", "8cb99d", "1000.at.ffff", "eyJhbGci", "AbCdEfGh"):
+        assert secret not in masked
+
+
+def test_ordinary_numbers_are_not_redacted() -> None:
+    assert mask_text("amount 1000.50, version 1000.2") == "amount 1000.50, version 1000.2"

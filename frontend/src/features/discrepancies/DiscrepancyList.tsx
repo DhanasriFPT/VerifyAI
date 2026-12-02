@@ -1,13 +1,12 @@
 import { RuleAssessment, SeverityBadge } from './RuleAssessment';
 import { FileText, ListChecks, MessageSquare, UserRound } from 'lucide-react';
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AIBadge, Badge, Button, StatusBadge } from '../../design-system';
+import { AIBadge, Badge, StatusBadge } from '../../design-system';
 import { formatDateTime } from '../../lib/format';
 import { linkClass } from '../../lib/linkStyles';
 import type { Discrepancy, DiscrepancyReview, EvidenceRef, Explanation, ReviewWorkspace } from './api';
-import { CODE_LABELS, IMPACT, REVIEW_STATE, REVIEW_STATUS_NOTE } from './presentation';
-import { ClarificationModal, ResolveModal } from './ReviewModals';
+import { AnalystActions } from './AnalystActions';
+import { CODE_LABELS, FINDING_DECISION, IMPACT, REVIEW_STATE, REVIEW_STATUS_NOTE, confidenceText } from './presentation';
 
 function EvidenceItem({ caseId, e }: { caseId: string; e: EvidenceRef }) {
   const Icon = e.source === 'DOCUMENT' ? FileText : e.source === 'REQUIREMENT' ? ListChecks : UserRound;
@@ -30,6 +29,9 @@ function EvidenceItem({ caseId, e }: { caseId: string; e: EvidenceRef }) {
         )}
         {e.review_status && REVIEW_STATUS_NOTE[e.review_status] && (
           <p className="text-meta text-ink-secondary">Value {REVIEW_STATUS_NOTE[e.review_status]}</p>
+        )}
+        {e.source === 'DOCUMENT' && e.value !== null && e.confidence != null && (
+          <p className="text-meta text-ink-secondary">Extraction confidence: {confidenceText(e)}</p>
         )}
         {e.document_id && (
           <Link to={`/cases/${caseId}/documents/${e.document_id}/review`} className={`${linkClass} text-meta`}>
@@ -64,6 +66,7 @@ function Decision({ review }: { review: DiscrepancyReview }) {
   return (
     <div className="rounded-md border border-border px-3 py-2">
       <p className="text-body text-ink">
+        {r.finding_decision && <span className="font-semibold">{FINDING_DECISION[r.finding_decision].label} · </span>}
         <span className="font-semibold">Decision: {r.label}</span>
         <span className="text-meta text-ink-secondary">
           {' '}
@@ -89,6 +92,27 @@ function Decision({ review }: { review: DiscrepancyReview }) {
   );
 }
 
+/** Internal comments and escalations on a finding, newest first. */
+function Notes({ review }: { review: DiscrepancyReview }) {
+  const notes = review.notes ?? [];
+  if (notes.length === 0) return null;
+  return (
+    <div className="rounded-md border border-border px-3 py-2">
+      <p className="text-meta font-semibold text-ink-secondary">Comments and escalations (internal)</p>
+      <ol aria-label="Comments and escalations" className="mt-1 flex flex-col gap-2">
+        {notes.map((n) => (
+          <li key={n.id} className="text-body text-ink">
+            <p className="text-meta text-ink-secondary">
+              <span className="font-semibold text-ink">{n.label}</span> · {n.created_by_name ?? 'Analyst'} · {formatDateTime(n.created_at)}
+            </p>
+            <p className="whitespace-pre-line">{n.note}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 /** Findings of the deterministic rules, with evidence, AI explanation and human review. */
 export function DiscrepancyList({
   caseId,
@@ -99,13 +123,7 @@ export function DiscrepancyList({
   items: Discrepancy[];
   review?: ReviewWorkspace | null;
 }) {
-  const [dialog, setDialog] = useState<{ kind: 'resolve' | 'clarify'; id: string } | null>(null);
   const byId = new Map(review?.discrepancies.map((r) => [r.discrepancy_id, r]));
-  const withEvidence = new Set(
-    review?.clarifications.filter((c) => c.attachments.length > 0).flatMap((c) => c.discrepancy_ids) ?? [],
-  );
-  const active = dialog ? items.find((d) => d.id === dialog.id) : undefined;
-  const activeReview = dialog ? byId.get(dialog.id) : undefined;
   return (
     <>
       <ol aria-label="Discrepancies" className="flex flex-col gap-4">
@@ -137,33 +155,29 @@ export function DiscrepancyList({
                     {state && <StatusBadge tone={state.tone} label={state.label} />}
                   </div>
                 </header>
-                <p className="mt-3 text-body text-ink">{d.explanation}</p>
+                <p className="mt-3 text-meta font-semibold text-ink-secondary">AI-assisted finding and reason</p>
+                <p className="mt-1 text-body text-ink">{d.explanation}</p>
                 <RuleAssessment d={d} />
                 {r?.explanation && (
                   <div className="mt-3">
                     <ExplanationBlock explanation={r.explanation} />
                   </div>
                 )}
-                <p className="mt-3 text-meta font-semibold text-ink-secondary">Evidence</p>
+                <p className="mt-3 text-meta font-semibold text-ink-secondary">Evidence and extracted values</p>
                 <ul aria-label={`Evidence for ${d.title}`} className="mt-1 flex flex-col gap-2">
                   {d.evidence.map((e, i) => (
                     <EvidenceItem key={`${d.id}-${i}`} caseId={caseId} e={e} />
                   ))}
                 </ul>
                 {r && (
-                  <div className="mt-3">
+                  <div className="mt-3 flex flex-col gap-2">
                     <Decision review={r} />
+                    <Notes review={r} />
                   </div>
                 )}
                 {review?.can_act && r && (
                   <div className="mt-3 flex flex-wrap gap-2 border-t border-border pt-3">
-                    <Button
-                      variant="secondary"
-                      aria-label={`${r.resolution ? 'Change decision' : 'Resolve'}: ${d.title}`}
-                      onClick={() => setDialog({ kind: 'resolve', id: d.id })}
-                    >
-                      {r.resolution ? 'Change decision' : 'Resolve'}
-                    </Button>
+                    <AnalystActions caseId={caseId} discrepancy={d} review={r} workspace={review} items={items} />
                     <Link
                       to={`/cases/${caseId}/assistant?discrepancy=${d.id}`}
                       className={`${linkClass} self-center`}
@@ -171,15 +185,6 @@ export function DiscrepancyList({
                     >
                       Ask the assistant
                     </Link>
-                    {r.state !== 'RESOLVED' && (
-                      <Button
-                        variant="ghost"
-                        aria-label={`Request clarification: ${d.title}`}
-                        onClick={() => setDialog({ kind: 'clarify', id: d.id })}
-                      >
-                        Request clarification
-                      </Button>
-                    )}
                   </div>
                 )}
               </article>
@@ -187,22 +192,6 @@ export function DiscrepancyList({
           );
         })}
       </ol>
-      {dialog?.kind === 'resolve' && active && activeReview && (
-        <ResolveModal
-          caseId={caseId}
-          discrepancy={active}
-          review={activeReview}
-          hasAdditionalEvidence={withEvidence.has(active.id)}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.kind === 'clarify' && active && (
-        <ClarificationModal
-          caseId={caseId}
-          discrepancies={[active, ...items.filter((d) => d.id !== active.id && byId.get(d.id)?.state !== 'RESOLVED')]}
-          onClose={() => setDialog(null)}
-        />
-      )}
     </>
   );
 }

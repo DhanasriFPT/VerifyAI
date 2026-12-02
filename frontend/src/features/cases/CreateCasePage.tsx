@@ -1,10 +1,12 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Alert, Button, Card, ErrorState, Input, LoadingState, PageHeader, Select, useToast } from '../../design-system';
-import { isoDateFromToday } from '../../lib/format';
+import { Alert, Button, Card, Checkbox, ErrorState, Input, LoadingState, PageHeader, Select, useToast } from '../../design-system';
+import { formatDate, isoDateFromToday } from '../../lib/format';
+import { linkClass } from '../../lib/linkStyles';
 import { fieldErrors, problemMessage } from '../../lib/problems';
 import { useMe } from '../auth/useAuth';
-import { useCandidates } from '../candidates/api';
+import { useCandidate, useCandidates } from '../candidates/api';
+import { CASE_STATUS_LABELS } from './caseStatus';
 import { useCaseOptions, useCreateCase, type EvidenceType } from './api';
 import { EvidenceSelector } from './EvidenceSelector';
 
@@ -26,6 +28,16 @@ export function CreateCasePage() {
   const [hrId, setHrId] = useState<string | null>(null);
   const [dueDate, setDueDate] = useState(isoDateFromToday(14));
   const [touched, setTouched] = useState(false);
+  const [anotherCase, setAnotherCase] = useState(false);
+  const chosen = useCandidate(candidateId || undefined);
+  const openCases = chosen.data?.id === candidateId ? chosen.data.cases.filter((x) => x.open) : [];
+  const zohoLink = chosen.data?.id === candidateId ? chosen.data.external_links?.find((x) => x.provider === 'ZOHO_PEOPLE') : undefined;
+  const candidateOptions = useMemo(() => {
+    const items = (candidates.data?.items ?? []).map((c) => ({ value: c.id, label: `${c.full_name} (${c.candidate_code})` }));
+    const d = chosen.data;
+    if (d && !items.some((o) => o.value === d.id)) items.unshift({ value: d.id, label: `${d.full_name} (${d.candidate_code})` });
+    return items;
+  }, [candidates.data, chosen.data]);
 
   // Default HR owner: the signed-in recruiter, if they are one.
   const defaultHr = useMemo(
@@ -35,7 +47,11 @@ export function CreateCasePage() {
   const effectiveHr = hrId ?? defaultHr;
 
   const clientErrors = {
-    candidate_id: candidateId ? undefined : 'Choose the candidate for this case',
+    candidate_id: !candidateId
+      ? 'Choose the candidate for this case'
+      : openCases.length > 0 && !anotherCase
+        ? 'This candidate already has an open case. Confirm below to create another one.'
+        : undefined,
     required_evidence: evidence.length ? undefined : 'Select at least one type of evidence',
     assigned_hr_id: effectiveHr ? undefined : 'Select the HR recruiter who owns this case',
     due_date: !dueDate ? 'Choose a due date' : dueDate < isoDateFromToday(0) ? 'Due date cannot be in the past' : undefined,
@@ -87,11 +103,43 @@ export function CreateCasePage() {
               required
               placeholder="Select a candidate"
               value={candidateId}
-              onChange={(e) => setCandidateId(e.target.value)}
+              onChange={(e) => {
+                setCandidateId(e.target.value);
+                setAnotherCase(false);
+              }}
               error={err('candidate_id')}
-              options={candidates.data.items.map((c) => ({ value: c.id, label: `${c.full_name} (${c.candidate_code})` }))}
+              options={candidateOptions}
               className="max-w-md"
             />
+            {zohoLink && (
+              <p className="text-meta text-ink-secondary">
+                Imported from Zoho People (employee {zohoLink.external_employee_id}), last synced {formatDate(zohoLink.last_synced_at)}. The case uses the
+                standard preliminary BGV workflow.
+              </p>
+            )}
+            {openCases.length > 0 && (
+              <Alert tone="warning">
+                <p>
+                  This candidate already has an open preliminary BGV case:{' '}
+                  {openCases.map((x, i) => (
+                    <span key={x.id}>
+                      {i > 0 && ', '}
+                      <Link to={`/cases/${x.id}`} className={linkClass}>
+                        {x.case_reference}
+                      </Link>{' '}
+                      ({CASE_STATUS_LABELS[x.status]})
+                    </span>
+                  ))}
+                  . Create another case only if a separate check is needed.
+                </p>
+                <Checkbox
+                  className="mt-2"
+                  label="Create another case for this candidate"
+                  checked={anotherCase}
+                  onChange={(e) => setAnotherCase(e.target.checked)}
+                />
+              </Alert>
+            )}
           </section>
 
           <section aria-labelledby="step-evidence" className="flex flex-col gap-3">

@@ -273,16 +273,19 @@ def test_low_confidence_value_corrected_by_analyst_is_not_flagged() -> None:
 
 
 @pytest.mark.parametrize(
-    ("doc_name", "level_ok"),
-    [("Synthetic Candidate", True), ("Ms Synthetic Candidate", True),
-     ("S. Candidate", False), ("Candidate Synthetic", False), ("Another Person", False)],
+    ("doc_name", "level_ok", "code"),
+    [("Synthetic Candidate", True, None), ("Ms Synthetic Candidate", True, None),
+     # An initial or a different word order: a variation of the same name (Zoho Milestone 7).
+     ("S. Candidate", False, C.NAME_VARIATION), ("Candidate Synthetic", False, C.NAME_VARIATION),
+     ("Another Person", False, C.NAME_MISMATCH)],
 )  # fmt: skip
-def test_name_mismatch(doc_name: str, level_ok: bool) -> None:
+def test_name_mismatch(doc_name: str, level_ok: bool, code: C | None) -> None:
     r = run(doc(E.RESUME, {"candidateName": doc_name}))
     assert (codes(r) == []) is level_ok
     if not level_ok:
         [f] = r.findings
-        assert f.code == C.NAME_MISMATCH and f.subject_type == SubjectType.PROFILE
+        assert f.code == code and f.subject_type == SubjectType.PROFILE
+        assert f.impact == Impact.REVIEW_REQUIRED
         assert [e.source for e in f.evidence] == [EvidenceSource.CANDIDATE_DECLARED,
                                                   EvidenceSource.DOCUMENT]  # fmt: skip
 
@@ -603,6 +606,7 @@ def test_codes_match_specification() -> None:
         "EMPLOYMENT_OVERLAP", "INSTITUTION_MISMATCH", "DEGREE_MISMATCH",
         "SPECIALIZATION_MISMATCH", "GRADUATION_YEAR_MISMATCH", "UAN_EMPLOYER_MISMATCH",
         "UAN_PERIOD_MISMATCH", "CROSS_DOCUMENT_MISMATCH",
+        "NAME_VARIATION",  # Zoho Milestone 7: initial / word-order differences
     }  # fmt: skip
 
 

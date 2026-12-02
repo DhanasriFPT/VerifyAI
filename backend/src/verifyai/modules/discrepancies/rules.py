@@ -40,7 +40,7 @@ from verifyai.modules.discrepancies.normalization import (
     Mapping as NormMapping,
 )
 
-RULESET_VERSION = "prelim-rules-v1"
+RULESET_VERSION = "prelim-rules-v2"  # v2: resumes compared
 LOW_CONFIDENCE_THRESHOLD = 0.6
 GAP_THRESHOLD_DAYS = 90
 OVERLAP_TOLERANCE_DAYS = 0
@@ -51,6 +51,7 @@ class DiscrepancyCode(StrEnum):
     MISSING_FIELD = "MISSING_FIELD"
     LOW_EXTRACTION_CONFIDENCE = "LOW_EXTRACTION_CONFIDENCE"
     NAME_MISMATCH = "NAME_MISMATCH"
+    NAME_VARIATION = "NAME_VARIATION"  # same name, different form (initial / word order)
     EMPLOYER_NAME_MISMATCH = "EMPLOYER_NAME_MISMATCH"
     EMPLOYEE_ID_MISMATCH = "EMPLOYEE_ID_MISMATCH"
     DESIGNATION_MISMATCH = "DESIGNATION_MISMATCH"
@@ -107,6 +108,7 @@ TITLES: dict[DiscrepancyCode, str] = {
     DiscrepancyCode.MISSING_FIELD: "Expected information not found in a document",
     DiscrepancyCode.LOW_EXTRACTION_CONFIDENCE: "Document reading needs attention",
     DiscrepancyCode.NAME_MISMATCH: "Name differs across sources",
+    DiscrepancyCode.NAME_VARIATION: "Name appears in a different form",
     DiscrepancyCode.EMPLOYER_NAME_MISMATCH: "Employer name differs",
     DiscrepancyCode.EMPLOYEE_ID_MISMATCH: "Employee ID differs",
     DiscrepancyCode.DESIGNATION_MISMATCH: "Designation differs",
@@ -231,6 +233,8 @@ class EvidenceRef:
     page: int | None = None
     evidence_text: str | None = None
     review_status: str | None = None
+    # Extraction confidence (0..1) of a document value; None for declared values/requirements.
+    confidence: float | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {k: (v.value if isinstance(v, StrEnum) else v) for k, v in asdict(self).items()}
@@ -266,6 +270,8 @@ class Cell:
     document_id: str | None = None
     field_id: str | None = None
     review_status: str | None = None
+    # Extraction confidence (0..1) of the document value compared; None for declared values.
+    confidence: float | None = None
 
 
 @dataclass
@@ -275,6 +281,7 @@ class Row:
     cells: list[Cell]
     result: RowResult = RowResult.NOT_COMPARED
     codes: list[str] = field(default_factory=list)
+    reason: str = ""  # why the row has its result, in plain words (finding text when it differs)
 
 
 @dataclass
@@ -342,8 +349,13 @@ def outcome_for(findings: list[Finding]) -> PreliminaryOutcome:
 _E = EvidenceType
 EMPLOYMENT_DOC_TYPES = (
     _E.EXPERIENCE_LETTER, _E.RELIEVING_LETTER, _E.PAYSLIP, _E.UAN_EPFO_EVIDENCE, _E.OFFER_LETTER,
+    _E.RESUME,
 )  # fmt: skip
-EDUCATION_DOC_TYPES = (_E.DEGREE_CERTIFICATE, _E.MARKSHEET)
+EDUCATION_DOC_TYPES = (_E.DEGREE_CERTIFICATE, _E.MARKSHEET, _E.RESUME)
+# A resume is free-form: it takes part in a row only when it actually states the value, it is
+# placed with a declared entry only when it names the employer / qualification, and a value it
+# does not state is never "missing" (no INCOMPLETE finding comes from a resume).
+SUPPLEMENTARY_DOC_TYPES = frozenset({_E.RESUME})
 PER_EMPLOYER_DOCUMENTS = (_E.EXPERIENCE_LETTER, _E.RELIEVING_LETTER)
 
 # Which comparison rows each employment document type takes part in.
@@ -353,6 +365,7 @@ _EMPLOYMENT_ROWS: dict[EvidenceType, tuple[str, ...]] = {
     _E.PAYSLIP: ("employer", "employeeId", "designation", "payPeriod"),
     _E.UAN_EPFO_EVIDENCE: ("employer", "startDate", "endDate"),
     _E.OFFER_LETTER: ("employer", "employeeId"),
+    _E.RESUME: ("employer", "designation", "startDate", "endDate"),
 }
 # Rows without which the document cannot support the comparison (missing -> INCOMPLETE).
 _EMPLOYMENT_KEY_ROWS: dict[EvidenceType, tuple[str, ...]] = {
@@ -361,16 +374,19 @@ _EMPLOYMENT_KEY_ROWS: dict[EvidenceType, tuple[str, ...]] = {
     _E.PAYSLIP: ("employer", "payPeriod"),
     _E.UAN_EPFO_EVIDENCE: ("employer",),
     _E.OFFER_LETTER: ("employer",),
+    _E.RESUME: (),
 }
 _EDUCATION_ROWS: dict[EvidenceType, tuple[str, ...]] = {
     _E.DEGREE_CERTIFICATE: (
         "institution", "university", "degree", "specialization", "graduationYear",
     ),
     _E.MARKSHEET: ("institution", "university", "degree", "specialization"),
+    _E.RESUME: ("institution", "university", "degree", "graduationYear"),
 }  # fmt: skip
 _EDUCATION_KEY_ROWS: dict[EvidenceType, tuple[str, ...]] = {
     _E.DEGREE_CERTIFICATE: ("degree", "graduationYear"),
     _E.MARKSHEET: (),
+    _E.RESUME: (),
 }
 _IDENTITY_KEY_ROWS: dict[EvidenceType, tuple[str, ...]] = {
     _E.IDENTITY_DOCUMENT: ("fullName",),
@@ -439,6 +455,7 @@ class _Engine:
             document_type=doc.document_type.value, field_id=f.field_id if f else None,
             page=f.page if f else None, evidence_text=f.evidence_text if f else None,
             review_status=f.review_status if f else None,
+            confidence=round(f.confidence, 4) if f else None,
         )  # fmt: skip
 
     @staticmethod
@@ -516,7 +533,8 @@ class _Engine:
             cells.append(
                 Cell(col, dv.display, match, normalized=c.right,
                      mappings=tuple(m.value for m in c.mappings), document_id=col,
-                     field_id=dv.source.field_id, review_status=dv.source.review_status)
+                     field_id=dv.source.field_id, review_status=dv.source.review_status,
+                     confidence=round(dv.source.confidence, 4))
             )  # fmt: skip
             if declared is not None and not c.matched:
                 doc_code = code_for_doc(doc) if code_for_doc else code
@@ -590,19 +608,26 @@ class _Engine:
                     )
             return c
 
+        def name_code(d: DocEvidence) -> DiscrepancyCode:
+            dv = self._plain(d, "candidateName")
+            if p is not None and dv is not None and is_name_variation(p.full_name, dv.compare):
+                return DiscrepancyCode.NAME_VARIATION
+            return DiscrepancyCode.NAME_MISMATCH
+
         self._compare_row(
             section=section, subject=subject, entity_type="PROFILE", row_key="fullName",
             declared=p.full_name if p else None, declared_display=p.full_name if p else None,
             docs=[(d, d.has("candidateName")) for d in docs],
             doc_value=lambda d: self._plain(d, "candidateName"), compare=name_cmp,
             code=DiscrepancyCode.NAME_MISMATCH, key_rows=_IDENTITY_KEY_ROWS, rule="ID.NAME.v1",
+            code_for_doc=name_code,
         )  # fmt: skip
-        if any(d.has("dateOfBirth") for d in docs):
+        if any(_carries(d, "dateOfBirth") for d in docs):
             dob = p.date_of_birth if p else None
             self._compare_row(
                 section=section, subject=subject, entity_type="PROFILE", row_key="dateOfBirth",
                 declared=dob, declared_display=dob.isoformat() if dob else None,
-                docs=[(d, d.has("dateOfBirth")) for d in docs],
+                docs=[(d, _carries(d, "dateOfBirth")) for d in docs],
                 doc_value=lambda d: self._plain(d, "dateOfBirth"), compare=compare_dates,
                 code=DiscrepancyCode.CROSS_DOCUMENT_MISMATCH, key_rows={}, rule="ID.DOB.v1",
             )  # fmt: skip
@@ -644,6 +669,8 @@ class _Engine:
         for doc in self.ev.documents:
             if doc.document_type not in types:
                 continue
+            if doc.document_type in SUPPLEMENTARY_DOC_TYPES and not [n for n in names(doc) if n]:
+                continue  # a resume that names no employer / qualification is not compared
             linked = link(doc)
             if linked in by_entry:
                 by_entry[linked].append(doc)
@@ -727,7 +754,9 @@ class _Engine:
             self._compare_row(
                 section=section, subject=subject, entity_type="EMPLOYMENT", row_key=row,
                 declared=declared, declared_display=display,
-                docs=[(d, row in _EMPLOYMENT_ROWS[d.document_type]) for d in docs],
+                docs=[(d, row in _EMPLOYMENT_ROWS[d.document_type]
+                       and (d.document_type not in SUPPLEMENTARY_DOC_TYPES
+                            or self._employment_value(d, row) is not None)) for d in docs],
                 doc_value=lambda d: self._employment_value(d, row), compare=compare,
                 code=code, key_rows=_EMPLOYMENT_KEY_ROWS, rule=rule, code_for_doc=code_for,
             )  # fmt: skip
@@ -896,13 +925,19 @@ class _Engine:
                 self._compare_row(
                     section=section, subject=subject, entity_type="EDUCATION", row_key=row,
                     declared=declared, declared_display=None if declared is None else str(declared),
-                    docs=[(d, row in _EDUCATION_ROWS[d.document_type]) for d in docs],
+                    docs=[(d, row in _EDUCATION_ROWS[d.document_type]
+                           and (d.document_type not in SUPPLEMENTARY_DOC_TYPES
+                                or d.get(row) is not None)) for d in docs],
                     doc_value=self._education_value(row), compare=compare, code=code,
                     key_rows=_EDUCATION_KEY_ROWS, rule=f"EDU.{row.upper()}.v1",
                 )  # fmt: skip
             for d in docs:
                 # Either the institution or the university is enough to place the document.
-                if d.usable and not (d.get("institution") or d.get("university")):
+                if (
+                    d.usable
+                    and d.document_type not in SUPPLEMENTARY_DOC_TYPES
+                    and not (d.get("institution") or d.get("university"))
+                ):
                     self._add(
                         DiscrepancyCode.MISSING_FIELD, Impact.INCOMPLETE, subject, "institution",
                         f"Neither the institution nor the university was available in the "
@@ -986,8 +1021,54 @@ class _Engine:
                     row.result = RowResult.NO_MISMATCH_DETECTED
                 else:
                     row.result = RowResult.NOT_COMPARED
+                row.reason = _row_reason(row, hits)
         return EngineResult(RULESET_VERSION, outcome_for(self.findings), self.findings,
                             self.sections)  # fmt: skip
+
+
+def _name_tokens(name: str) -> list[str]:
+    return [t for t in "".join(c if c.isalpha() else " " for c in name.upper()).split() if t]
+
+
+def is_name_variation(a: str, b: str) -> bool:
+    """Two different spellings that are plausibly the same name: only an added initial, an
+    initial instead of a name, or a different word order (e.g. "Priya Sharma" / "Priya S Sharma"
+    / "P Sharma" / "Sharma Priya"). Anything else - a different or extra full word - is not."""
+    ta, tb = _name_tokens(a), _name_tokens(b)
+    if not ta or not tb or ta == tb:
+        return False
+    short, long = sorted((ta, tb), key=len)
+    if len(short) < 2:
+        return False
+    remaining = list(long)
+    for tok in short:
+        hit = next((x for x in remaining if x == tok), None) or next(
+            (x for x in remaining
+             if (len(x) == 1 or len(tok) == 1) and x[0] == tok[0]), None)  # fmt: skip
+        if hit is None:
+            return False
+        remaining.remove(hit)
+    return all(len(x) == 1 for x in remaining)
+
+
+def _row_reason(row: Row, hits: list[Finding]) -> str:
+    """Plain-language reason for a matrix row (the finding text when something differs)."""
+    if hits:
+        return " ".join(dict.fromkeys(f.explanation for f in hits))
+    if row.result == RowResult.NO_MISMATCH_DETECTED:
+        if any(c.match == CellMatch.NORMALIZED for c in row.cells):
+            return "The values agree after normalising the format (for example abbreviations)."
+        if row.cells and row.cells[0].match == CellMatch.BASELINE:
+            return "The document values agree with the candidate's declared value."
+        return "The document values agree with each other."
+    return "There was no document value to compare."
+
+
+def _carries(doc: DocEvidence, name: str) -> bool:
+    """Whether a document takes part in a row: a resume only when it states the value."""
+    if doc.document_type in SUPPLEMENTARY_DOC_TYPES:
+        return doc.get(name) is not None
+    return doc.has(name)
 
 
 def _human(code: str) -> str:

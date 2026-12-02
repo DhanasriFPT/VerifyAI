@@ -7,7 +7,13 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from verifyai.modules.cases.domain import CaseStatus, EvidenceType, PreliminaryOutcome
-from verifyai.modules.discrepancies.review_domain import ReportStatus, ResolutionType, ReviewState
+from verifyai.modules.discrepancies.review_domain import (
+    FindingDecision,
+    NoteKind,
+    ReportStatus,
+    ResolutionType,
+    ReviewState,
+)
 
 
 def _clean(v: str | None) -> str | None:
@@ -34,6 +40,13 @@ class ResolutionIn(_In):
     expected_version: int = Field(
         ge=0, description="Number of decisions the reviewer saw (0 when none) - optimistic lock."
     )
+
+    _n = field_validator("note")(_clean)
+
+
+class ReviewNoteIn(_In):
+    kind: NoteKind = Field(description="COMMENT (internal note) or ESCALATION (refer to admin).")
+    note: str = Field(max_length=2000, description="10+ characters. Never shown to the candidate.")
 
     _n = field_validator("note")(_clean)
 
@@ -72,8 +85,20 @@ class ResolutionOut(BaseModel):
     version_no: int
     resolution: ResolutionType
     label: str
+    finding_decision: FindingDecision = Field(
+        description="STANDS: the difference stands (follow-up). CLEARED: cleared by the analyst."
+    )
     note: str
     resolved_by_name: str | None
+    created_at: datetime
+
+
+class ReviewNoteOut(BaseModel):
+    id: uuid.UUID
+    kind: NoteKind
+    label: str
+    note: str
+    created_by_name: str | None
     created_at: datetime
 
 
@@ -84,6 +109,11 @@ class DiscrepancyReviewOut(BaseModel):
     history: list[ResolutionOut]
     explanation: ExplanationOut | None
     clarification_request_ids: list[uuid.UUID]
+    notes: list[ReviewNoteOut] = Field(description="Comments and escalations, newest first.")
+    escalated: bool = Field(description="An escalation waits for an administrator's decision.")
+    can_decide: bool = Field(
+        description="The viewer may accept or reject the finding (escalated: administrators only)."
+    )
 
 
 class AttachmentOut(BaseModel):
@@ -120,8 +150,11 @@ class ReviewWorkspace(BaseModel):
     discrepancies: list[DiscrepancyReviewOut]
     section_explanations: dict[str, ExplanationOut]
     clarifications: list[ClarificationOut]
-    open_count: int
+    open_count: int = Field(
+        description="Discrepancies that still need a decision (incl. escalated)."
+    )
     follow_up_count: int
+    escalated_count: int
     reviewed_outcome: PreliminaryOutcome = Field(
         description="Outcome implied by current human decisions (set on the case on approval)."
     )

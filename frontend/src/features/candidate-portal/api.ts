@@ -47,6 +47,28 @@ export interface Overview {
   submitted_at: string | null;
   checklist: ChecklistItem[];
   max_upload_bytes: number;
+  /** What the organisation's HR records hold about the candidate (read-only). */
+  record_on_file?: RecordOnFile | null;
+  /** The candidate's latest answer about those details. */
+  record_review?: RecordReview | null;
+}
+
+export interface RecordOnFile {
+  full_name: string;
+  email: string;
+  phone: string | null;
+  position: string | null;
+  department: string | null;
+  location: string | null;
+  expected_joining_date: string | null;
+  source: 'HR_SYSTEM' | 'VERIFYAI';
+  source_name: string | null;
+}
+
+export interface RecordReview {
+  confirmed: boolean;
+  note: string | null;
+  reviewed_at: string;
 }
 
 export interface Notice {
@@ -238,6 +260,7 @@ export const candidateApi = {
     }),
   withdrawConsent: () => candidateFetch<Consent>('/consent/withdraw', { method: 'POST' }),
   saveProfile: (body: ProfileInput) => candidateFetch<Profile>('/profile', { method: 'PUT', body }),
+  reviewRecord: (body: { confirmed: boolean; note?: string | null }) => candidateFetch<Overview>('/record-review', { method: 'POST', body }),
   addEmployment: (body: EmploymentInput) => candidateFetch<Employment>('/employments', { method: 'POST', body }),
   updateEmployment: ({ id, body }: { id: string; body: EmploymentInput }) =>
     candidateFetch<Employment>(`/employments/${id}`, { method: 'PUT', body }),

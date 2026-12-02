@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { StatusBadge } from '../../design-system';
 import { linkClass } from '../../lib/linkStyles';
 import type { MatrixCell, MatrixColumn, MatrixRow, MatrixSection } from './api';
-import { CELL_MATCH, MAPPING_LABELS, REVIEW_STATUS_NOTE, ROW_RESULT } from './presentation';
+import { CELL_MATCH, MAPPING_LABELS, REVIEW_STATUS_NOTE, ROW_RESULT, confidenceText } from './presentation';
 
 function CellContent({ cell }: { cell: MatrixCell }) {
   if (cell.match === 'NOT_APPLICABLE') {
@@ -31,6 +31,9 @@ function CellContent({ cell }: { cell: MatrixCell }) {
       )}
       {cell.review_status && REVIEW_STATUS_NOTE[cell.review_status] && (
         <span className="text-meta text-ink-secondary">Value {REVIEW_STATUS_NOTE[cell.review_status]}</span>
+      )}
+      {cell.column !== 'candidate' && cell.value !== null && cell.confidence != null && cell.review_status !== 'EDITED' && (
+        <span className="text-meta text-ink-secondary">Confidence: {confidenceText(cell)}</span>
       )}
     </div>
   );
@@ -111,6 +114,7 @@ export function EvidenceMatrix({
                 })}
                 <td className="px-3 py-3">
                   <StatusBadge tone={result.tone} label={result.label} />
+                  {row.reason && <p className="mt-1 min-w-[12rem] text-meta text-ink-secondary">{row.reason}</p>}
                 </td>
               </tr>
             );

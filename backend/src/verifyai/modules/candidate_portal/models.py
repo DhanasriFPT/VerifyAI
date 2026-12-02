@@ -10,6 +10,7 @@ import uuid
 from datetime import date, datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -18,6 +19,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     String,
+    Text,
     text,
 )
 from sqlalchemy.dialects.postgresql import UUID
@@ -155,3 +157,20 @@ class CandidateEducation(UUIDPrimaryKey, Timestamps, Versioned, Base):
     registration_number: Mapped[str | None] = mapped_column(String(64))
     graduation_year: Mapped[int] = mapped_column(Integer, nullable=False)
     removed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class CandidateRecordReview(UUIDPrimaryKey, Base):
+    """The candidate's answer about the details HR holds (append-only; the latest counts)."""
+
+    __tablename__ = "candidate_record_reviews"
+
+    organization_id: Mapped[uuid.UUID] = _org_fk()
+    case_id: Mapped[uuid.UUID] = _case_fk()
+    candidate_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("candidates.id"), nullable=False
+    )
+    confirmed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()")
+    )

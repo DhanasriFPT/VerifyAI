@@ -316,3 +316,73 @@ describe('Staff case page', () => {
     expect(spy.mock.calls.some(([u]) => String(u).endsWith('/submission'))).toBe(false);
   });
 });
+
+describe('Details on file (Zoho People)', { timeout: 30000 }, () => {
+  const ON_FILE = {
+    full_name: 'Synthetic Employee 1',
+    email: 'synthetic.employee1@example.com',
+    phone: '+91 90000 10001',
+    position: 'Software Engineer',
+    department: 'Engineering',
+    location: null,
+    expected_joining_date: '2021-01-15',
+    source: 'HR_SYSTEM' as const,
+    source_name: 'Zoho People',
+  };
+  const collecting = (extra: Partial<Overview> = {}) =>
+    overview({ stage: 'INFORMATION', status: 'INFORMATION_PENDING', consent: CONSENT, can_edit: true, record_on_file: ON_FILE, ...extra });
+
+  it('shows what HR holds, pre-fills the form and lets the candidate confirm', async () => {
+    const spy = candidateApi({
+      '/candidate/me': { status: 200, body: collecting() },
+      '/candidate/profile': { status: 200, body: null },
+      'POST /candidate/record-review': { status: 200, body: collecting({ record_review: { confirmed: true, note: null, reviewed_at: '2026-11-30T10:00:00Z' } }) },
+    });
+    const { container } = renderWithProviders(<AppRoutes />, { route: '/candidate' });
+    expect(await screen.findByRole('heading', { name: 'Details your employer has on file' })).toBeVisible();
+    expect(screen.getByText(/HR system \(Zoho People\)/)).toBeVisible();
+    expect(screen.getByText('Software Engineer')).toBeVisible();
+    const form = screen.getByRole('form', { name: 'Personal information' });
+    expect(within(form).getByLabelText(/Full name/)).toHaveValue('Synthetic Employee 1');
+    expect(within(form).getByLabelText(/Phone/)).toHaveValue('+91 90000 10001');
+    expect(container.textContent).not.toMatch(/ZP-\d+/); // the Zoho employee ID is not shown
+    expect(await axeViolations(container)).toEqual([]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'These details are correct' }));
+    await waitFor(() => {
+      const post = spy.mock.calls.find(([u, i]) => String(u).endsWith('/record-review') && i?.method === 'POST');
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ confirmed: true });
+    });
+  });
+
+  it('sends a correction note to HR', async () => {
+    const spy = candidateApi({
+      '/candidate/me': { status: 200, body: collecting() },
+      '/candidate/profile': { status: 200, body: null },
+      'POST /candidate/record-review': { status: 200, body: collecting() },
+    });
+    renderWithProviders(<AppRoutes />, { route: '/candidate' });
+    await userEvent.click(await screen.findByRole('button', { name: 'Something is wrong' }));
+    const form = screen.getByRole('form', { name: 'Tell HR what is wrong' });
+    expect(within(form).getByRole('button', { name: 'Send to HR' })).toBeDisabled();
+    await userEvent.type(within(form).getByLabelText(/What is wrong/), 'Department should be Quality Engineering');
+    await userEvent.click(within(form).getByRole('button', { name: 'Send to HR' }));
+    await waitFor(() => {
+      const post = spy.mock.calls.find(([u, i]) => String(u).endsWith('/record-review') && i?.method === 'POST');
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ confirmed: false, note: 'Department should be Quality Engineering' });
+    });
+  });
+
+  it('shows staff the candidate’s correction request', async () => {
+    signedInAs(ME_ANALYST, {
+      ...staffRoutes,
+      '/cases/case-1/submission': {
+        status: 200,
+        body: { ...SUBMISSION, record_review: { confirmed: false, note: 'Department should be Quality Engineering', reviewed_at: '2026-11-30T10:00:00Z' } },
+      },
+    });
+    renderWithProviders(<AppRoutes />, { route: '/cases/case-1?tab=details' });
+    expect(await screen.findByText(/The candidate says the details HR has on file need correcting/)).toBeVisible();
+    expect(screen.getByText(/Department should be Quality Engineering/)).toBeVisible();
+  });
+});

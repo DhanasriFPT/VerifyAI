@@ -1,4 +1,5 @@
 import { Plus } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   Card,
@@ -52,6 +53,17 @@ export function CandidateDetailPage() {
               ['Location', c.location ?? '-'],
               ['Expected joining', formatDate(c.expected_joining_date)],
               ['Created', formatDate(c.created_at)],
+              ...(c.external_links ?? []).map(
+                (x): [string, ReactNode] => [
+                  'Zoho People',
+                  <span>
+                    Employee {x.external_employee_id}
+                    <span className="block text-meta text-ink-secondary">
+                      {x.link_method === 'LINKED_BY_EMAIL' ? 'Linked by email' : 'Imported'}, last synced {formatDate(x.last_synced_at)}
+                    </span>
+                  </span>,
+                ],
+              ),
             ]}
           />
         </Card>

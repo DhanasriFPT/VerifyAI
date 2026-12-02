@@ -25,6 +25,8 @@ dependencies = [
     # PDF digital-signature validation, offline with a local trust store (MIT; Phase 4).
     "pyhanko>=0.38,<0.39",
     "zxing-cpp>=3.2,<3.3",
+    # HTTP client for the Zoho People integration (BSD-3-Clause; already used by the tests).
+    "httpx>=0.27,<1",
 ]
 
 [project.optional-dependencies]

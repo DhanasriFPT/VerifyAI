@@ -1,6 +1,6 @@
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Alert, Button, Card, Checkbox, EmptyState, ErrorState, Input, LoadingState } from '../../design-system';
+import { Alert, Button, Card, Checkbox, DetailList, EmptyState, ErrorState, Input, LoadingState, Textarea } from '../../design-system';
 import { formatDate } from '../../lib/format';
 import { fieldErrors, problemMessage } from '../../lib/problems';
 import {
@@ -8,6 +8,7 @@ import {
   useCandidateAction,
   useEducations,
   useEmployments,
+  useOverview,
   useProfile,
   type Education,
   type EducationInput,
@@ -15,6 +16,8 @@ import {
   type EmploymentInput,
   type Profile,
   type ProfileInput,
+  type RecordOnFile,
+  type RecordReview,
 } from './api';
 
 type Values = Record<string, string>;
@@ -36,12 +39,13 @@ function FormActions({ children }: { children: ReactNode }) {
 
 // --- personal information -------------------------------------------------------------------
 
-function PersonalForm({ profile, onSaved }: { profile: Profile | null; onSaved: () => void }) {
+function PersonalForm({ profile, onFile, onSaved }: { profile: Profile | null; onFile?: RecordOnFile | null; onSaved: () => void }) {
   const { values, bind } = useFormState({
-    full_name: profile?.full_name ?? '',
+    // A first-time form starts from the details on file; the candidate checks and saves them.
+    full_name: profile?.full_name ?? onFile?.full_name ?? '',
     other_names: profile?.other_names ?? '',
     date_of_birth: profile?.date_of_birth ?? '',
-    phone: profile?.phone ?? '',
+    phone: profile?.phone ?? onFile?.phone ?? '',
     address_line1: profile?.address_line1 ?? '',
     address_line2: profile?.address_line2 ?? '',
     city: profile?.city ?? '',
@@ -123,12 +127,17 @@ function PersonalForm({ profile, onSaved }: { profile: Profile | null; onSaved: 
 
 export function PersonalInfoStep({ onNext }: { onNext: () => void }) {
   const profile = useProfile();
+  const overview = useOverview().data;
   if (profile.isPending) return <LoadingState label="Loading your details" />;
   if (profile.isError) return <ErrorState onRetry={() => void profile.refetch()} />;
+  const onFile = overview?.record_on_file;
   return (
-    <Card title="Personal information" description="Fields marked * are required.">
-      <PersonalForm profile={profile.data} onSaved={onNext} />
-    </Card>
+    <div className="flex flex-col gap-4">
+      {onFile && <RecordOnFileCard onFile={onFile} review={overview?.record_review ?? null} organization={overview?.organization_name ?? ''} />}
+      <Card title="Personal information" description="Fields marked * are required.">
+        <PersonalForm profile={profile.data} onFile={onFile} onSaved={onNext} />
+      </Card>
+    </div>
   );
 }
 
@@ -388,6 +397,83 @@ export function EducationStep({
           <div>
             <Button disabled={required && items.length === 0} loading={nextLoading} onClick={onNext}>
               {nextLabel}
+            </Button>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+// --- details on file -------------------------------------------------------------------------
+
+function RecordOnFileCard({ onFile, review, organization }: { onFile: RecordOnFile; review: RecordReview | null; organization: string }) {
+  const [correcting, setCorrecting] = useState(false);
+  const [note, setNote] = useState('');
+  const send = useCandidateAction((body: { confirmed: boolean; note?: string | null }) => candidateApi.reviewRecord(body));
+  const errors = fieldErrors(send.error);
+  const source = onFile.source === 'HR_SYSTEM' ? `${organization}'s HR system${onFile.source_name ? ` (${onFile.source_name})` : ''}` : organization;
+
+  return (
+    <Card title="Details your employer has on file" description={`From ${source}. Check them; you cannot change them here.`}>
+      <div className="flex flex-col gap-4">
+        <DetailList
+          items={[
+            ['Name', onFile.full_name],
+            ['Email', <span className="break-all">{onFile.email}</span>],
+            ['Phone', onFile.phone ?? '-'],
+            ['Position', onFile.position ?? '-'],
+            ['Department', onFile.department ?? '-'],
+            ['Location', onFile.location ?? '-'],
+            ['Joining date', formatDate(onFile.expected_joining_date)],
+          ]}
+        />
+        {review && !correcting && (
+          <Alert tone="info">
+            {review.confirmed
+              ? `You confirmed these details on ${formatDate(review.reviewed_at)}.`
+              : `You told HR on ${formatDate(review.reviewed_at)}: “${review.note ?? ''}”. HR will correct the details.`}
+          </Alert>
+        )}
+        {send.isError && !correcting && <Alert tone="error">{problemMessage(send.error)}</Alert>}
+        {correcting ? (
+          <form
+            noValidate
+            aria-label="Tell HR what is wrong"
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              send.mutate({ confirmed: false, note }, { onSuccess: () => setCorrecting(false) });
+            }}
+          >
+            <Textarea
+              label="What is wrong?"
+              required
+              hint="For example: the department or your phone number. Do not enter passwords or ID numbers."
+              maxLength={1000}
+              rows={3}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              error={errors.note ?? (send.isError ? problemMessage(send.error) : undefined)}
+            />
+            <div className="flex flex-wrap gap-3">
+              <Button type="submit" loading={send.isPending} disabled={!note.trim()}>
+                Send to HR
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setCorrecting(false)}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <div className="flex flex-wrap gap-3">
+            {!review?.confirmed && (
+              <Button variant="secondary" loading={send.isPending} onClick={() => send.mutate({ confirmed: true })}>
+                These details are correct
+              </Button>
+            )}
+            <Button variant="ghost" onClick={() => setCorrecting(true)}>
+              Something is wrong
             </Button>
           </div>
         )}

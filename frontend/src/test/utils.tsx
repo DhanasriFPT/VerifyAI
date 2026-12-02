@@ -40,9 +40,10 @@ export async function axeViolations(container: Element) {
 }
 
 const ALL_PERMISSIONS = [
-  'staff_portal:access', 'dashboard:view', 'queues:view', 'candidates:read', 'candidates:manage',
+  'staff_portal:access', 'dashboard:view', 'queues:view', 'candidates:read', 'candidates:manage', 'candidates:import',
   'cases:read', 'cases:manage', 'documents:read', 'reviews:read', 'reviews:manage', 'discrepancies:read', 'assistant:use', 'reports:read',
-  'users:read', 'users:manage', 'audit:read', 'templates:read', 'templates:manage',
+  'users:read', 'users:manage', 'audit:read', 'templates:read', 'templates:manage', 'integrations:read', 'integrations:manage',
+  'integrations:sync',
 ];
 
 const base = { organization: { id: 'o1', name: 'Demo Tenant (Synthetic)' } };
@@ -59,8 +60,8 @@ export const ME_HR = {
   user: { id: 'u2', email: 'hr@demo.example.com', full_name: 'Synthetic HR' },
   roles: ['HR_RECRUITER'],
   permissions: [
-    'staff_portal:access', 'dashboard:view', 'candidates:read', 'candidates:manage', 'cases:read',
-    'cases:manage', 'reports:read',
+    'staff_portal:access', 'dashboard:view', 'candidates:read', 'candidates:manage', 'candidates:import',
+    'cases:read', 'cases:manage', 'reports:read', 'integrations:sync',
   ],
 };
 
@@ -81,7 +82,7 @@ export const ME_AUDITOR = {
   roles: ['AUDITOR'],
   permissions: [
     'staff_portal:access', 'dashboard:view', 'cases:read', 'documents:read', 'discrepancies:read',
-    'reports:read', 'audit:read', 'templates:read',
+    'reports:read', 'audit:read', 'templates:read', 'integrations:read',
   ],
 };
 

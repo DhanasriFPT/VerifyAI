@@ -39,6 +39,7 @@ from verifyai.modules.candidate_portal.models import (
     CandidateEducation,
     CandidateEmployment,
     CandidateProfile,
+    CandidateRecordReview,
     ConsentRecord,
 )
 from verifyai.modules.candidate_portal.schemas import (
@@ -56,6 +57,9 @@ from verifyai.modules.candidate_portal.schemas import (
     PortalStage,
     ProfileIn,
     ProfileOut,
+    RecordOnFile,
+    RecordReviewIn,
+    RecordReviewOut,
 )
 from verifyai.modules.cases.domain import EVIDENCE_CATALOGUE, CaseStatus, EvidenceType
 from verifyai.modules.cases.models import BgvCase, Candidate, VerificationRequirement
@@ -308,6 +312,8 @@ def overview(db: Session, p: CandidatePrincipal, settings: Settings) -> Candidat
         submitted_at=case.submitted_at,
         checklist=checklist,
         max_upload_bytes=settings.document_max_bytes,
+        record_on_file=_record_on_file(db, candidate),
+        record_review=_latest_review(db, case.id),
     )
 
 
@@ -651,4 +657,65 @@ def staff_submission(db: Session, case_id: uuid.UUID) -> CandidateSubmission:
         educations=[education_out(e) for e in _educations(db, case_id)],
         information_completed_at=case.information_completed_at,
         submitted_at=case.submitted_at,
+        record_review=_latest_review(db, case_id),
     )
+
+
+# --- details on file ---------------------------------------------------------------------------
+
+
+def _record_on_file(db: Session, candidate: Candidate) -> RecordOnFile:
+    from verifyai.modules.integrations.models import ExternalCandidateMapping, Provider
+
+    linked = db.execute(
+        select(ExternalCandidateMapping.id).where(
+            ExternalCandidateMapping.candidate_id == candidate.id,
+            ExternalCandidateMapping.provider == Provider.ZOHO_PEOPLE.value,
+        )
+    ).first()
+    return RecordOnFile(
+        full_name=candidate.full_name,
+        email=candidate.email,
+        phone=candidate.phone,
+        position=candidate.position,
+        department=candidate.department,
+        location=candidate.location,
+        expected_joining_date=candidate.expected_joining_date,
+        source="HR_SYSTEM" if linked else "VERIFYAI",
+        source_name="Zoho People" if linked else None,
+    )
+
+
+def _latest_review(db: Session, case_id: uuid.UUID) -> RecordReviewOut | None:
+    row = db.execute(
+        select(CandidateRecordReview)
+        .where(CandidateRecordReview.case_id == case_id)
+        .order_by(CandidateRecordReview.created_at.desc(), CandidateRecordReview.id.desc())
+        .limit(1)
+    ).scalar_one_or_none()
+    if row is None:
+        return None
+    return RecordReviewOut(confirmed=row.confirmed, note=row.note, reviewed_at=row.created_at)
+
+
+def review_record(
+    db: Session, p: CandidatePrincipal, body: RecordReviewIn, ip: str | None, settings: Settings
+) -> CandidateOverview:
+    """The candidate confirms the details HR holds, or says what is wrong (append-only)."""
+    case = _case(db, p, lock=True)
+    _require_editable(db, case)
+    db.add(
+        CandidateRecordReview(
+            organization_id=case.organization_id,
+            case_id=case.id,
+            candidate_id=case.candidate_id,
+            confirmed=body.confirmed,
+            note=None if body.confirmed else body.note,
+        )
+    )
+    db.flush()
+    # The note itself is personal data: only its length goes to the audit trail.
+    _record(db, p, AuditAction.CANDIDATE_RECORD_REVIEWED, ip,
+            {"confirmed": body.confirmed,
+             "note_length": 0 if body.confirmed else len(body.note or "")})  # fmt: skip
+    return overview(db, p, settings)

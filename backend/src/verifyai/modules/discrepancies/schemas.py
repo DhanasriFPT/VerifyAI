@@ -23,6 +23,9 @@ class EvidenceRefOut(BaseModel):
     page: int | None
     evidence_text: str | None
     review_status: str | None
+    confidence: float | None = Field(
+        default=None, description="Extraction confidence 0..1 (absent in older runs)."
+    )
 
 
 class DiscrepancyOut(BaseModel):
@@ -54,6 +57,9 @@ class MatrixCellOut(BaseModel):
     document_id: str | None
     field_id: str | None
     review_status: str | None
+    confidence: float | None = Field(
+        default=None, description="Extraction confidence 0..1 (absent in runs before v2)."
+    )
 
 
 class MatrixRowOut(BaseModel):
@@ -62,6 +68,7 @@ class MatrixRowOut(BaseModel):
     result: str
     codes: list[str]
     cells: list[MatrixCellOut]
+    reason: str = Field(default="", description="Why the row has its result, in plain words.")
 
 
 class MatrixColumnOut(BaseModel):

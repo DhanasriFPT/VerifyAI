@@ -73,6 +73,7 @@ from verifyai.modules.cases.models import (
 from verifyai.modules.identity.models import Organization, Role, User, UserRole
 from verifyai.modules.identity.permissions import Permission, RoleCode
 from verifyai.modules.identity.service import Principal
+from verifyai.modules.integrations.models import ExternalCandidateMapping, Provider
 
 
 def _now() -> datetime:
@@ -285,6 +286,15 @@ def _consent_summary(db: Session, case_id: uuid.UUID) -> ConsentSummary | None:
     )
 
 
+def _zoho_employee_id(db: Session, candidate_id: uuid.UUID) -> str | None:
+    return db.execute(
+        select(ExternalCandidateMapping.external_employee_id).where(
+            ExternalCandidateMapping.candidate_id == candidate_id,
+            ExternalCandidateMapping.provider == Provider.ZOHO_PEOPLE.value,
+        )
+    ).scalar_one_or_none()
+
+
 def _detail(db: Session, actor: Principal, case_id: uuid.UUID) -> CaseDetail:
     row = db.execute(_summary_query().where(BgvCase.id == case_id)).one_or_none()
     if row is None:
@@ -293,7 +303,9 @@ def _detail(db: Session, actor: Principal, case_id: uuid.UUID) -> CaseDetail:
     required = _required_types(db, case.id)
     return CaseDetail(
         **_summary(case, cand, hr, analyst).model_dump(),
-        candidate=CaseCandidate.model_validate(cand, from_attributes=True),
+        candidate=CaseCandidate.model_validate(cand, from_attributes=True).model_copy(
+            update={"zoho_employee_id": _zoho_employee_id(db, cand.id)}
+        ),
         required_evidence=[
             EvidenceRequirementOut(
                 document_type=t, area=EVIDENCE_CATALOGUE[t][0], label=EVIDENCE_CATALOGUE[t][1]
@@ -553,6 +565,10 @@ def create_case(db: Session, actor: Principal, body: CaseCreate, ip: str | None)
             "case_reference": case.case_reference,
             "candidate_code": candidate.candidate_code,
             "due_date": case.due_date.isoformat() if case.due_date else None,
+            # Same workflow for every candidate; the source is recorded for traceability.
+            "candidate_source": (
+                Provider.ZOHO_PEOPLE.value if _zoho_employee_id(db, candidate.id) else "VERIFYAI"
+            ),
         },
     )  # fmt: skip
     _audit(db, actor, AuditAction.CASE_REQUIREMENTS_SET, case, ip, {"added": added, "removed": []})

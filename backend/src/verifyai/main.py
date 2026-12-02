@@ -40,6 +40,10 @@ from verifyai.modules.documents.storage import build_storage
 from verifyai.modules.health.router import router as health_router
 from verifyai.modules.identity.deps import current_principal
 from verifyai.modules.identity.router import router as auth_router
+from verifyai.modules.integrations.router import COMMIT_FIRST, zoho_webhook
+from verifyai.modules.integrations.router import router as integrations_router
+from verifyai.modules.integrations.router import webhook_router as zoho_webhook_router
+from verifyai.modules.integrations.service import TokenCache as ZohoTokenCache
 from verifyai.modules.intelligence.analysis import DocumentAnalyzer
 from verifyai.modules.intelligence.mock_handlers import register_mock_handlers
 from verifyai.modules.intelligence.ocr import CompositeOcrEngine, build_image_ocr
@@ -107,6 +111,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.malware_scanner = build_scanner(settings)
     app.state.document_storage = build_storage(settings)
+    # Zoho People: access tokens live only in this process; tests replace the HTTP transport.
+    app.state.zoho_tokens = ZohoTokenCache()
+    app.state.zoho_transport = None
+    app.state.zoho_webhook_limiter = SlidingWindowLimiter(
+        settings.zoho_webhook_max_requests, settings.zoho_webhook_window_seconds
+    )
+    app.state.zoho_preview_limiter = SlidingWindowLimiter(
+        settings.zoho_preview_max_requests, settings.zoho_preview_window_seconds
+    )
 
     app.add_middleware(RequestContextMiddleware, hsts=settings.cookie_secure)
     register_error_handlers(app)
@@ -114,7 +127,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api = APIRouter(prefix=API_PREFIX)
     # Public surface is an explicit allowlist (see PUBLIC_ROUTES). /auth/logout and /auth/me
     # declare their own session dependency.
-    for r in (health_router, auth_router, candidate_public_router):
+    for r in (health_router, auth_router, candidate_public_router, zoho_webhook_router):
         api.include_router(r)
     # Default-deny: everything else requires an authenticated staff session (and CSRF on
     # unsafe methods) before any route-level permission check runs.
@@ -123,7 +136,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         dashboard_router, candidates_router, cases_router, documents_router,
         intelligence_router, discrepancies_router, review_router, reports_router,
         screening_router, templates_router, worklists_router, assistant_router, users_router,
-        audit_router,
+        audit_router, integrations_router,
     ):  # fmt: skip
         protected.include_router(r)
     api.include_router(protected)
@@ -132,6 +145,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     candidate.include_router(candidate_router)
     api.include_router(candidate)
     app.include_router(api)
+    # The webhook path named in the Zoho integration specification, as an alias of the same
+    # public endpoint (outside /api/v1; secret header, rate and size limits all apply).
+    app.add_api_route(
+        "/api/integrations/zoho/webhook",
+        zoho_webhook,
+        methods=["POST"],
+        include_in_schema=False,
+        dependencies=COMMIT_FIRST,
+    )
     return app
 
 
@@ -152,6 +174,8 @@ PUBLIC_ROUTES = frozenset(
         ("POST", f"{API_PREFIX}/candidate/invitations/accept"),
         # Checks a candidate link without using it (token in the body; rate-limited per IP).
         ("POST", f"{API_PREFIX}/candidate/invitations/status"),
+        # Zoho People webhook: per-organisation secret header, rate- and size-limited per IP.
+        ("POST", f"{API_PREFIX}/integrations/zoho/webhook"),
     }
 )
 

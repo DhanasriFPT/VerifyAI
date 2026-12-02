@@ -22,6 +22,7 @@ from verifyai.modules.discrepancies import models as _discrepancy_models  # noqa
 from verifyai.modules.discrepancies import review_models as _review_models  # noqa: F401
 from verifyai.modules.documents import models as _document_models  # noqa: F401
 from verifyai.modules.identity import models as _identity_models  # noqa: F401
+from verifyai.modules.integrations import models as _integration_models  # noqa: F401
 from verifyai.modules.intelligence import models as _intelligence_models  # noqa: F401
 from verifyai.modules.screening import models as _screening_models  # noqa: F401
 from verifyai.modules.templates import models as _template_models  # noqa: F401

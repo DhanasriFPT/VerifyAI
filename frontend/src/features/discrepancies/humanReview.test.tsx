@@ -46,10 +46,12 @@ describe('DiscrepancyList human review', () => {
     expect(screen.getByText('Awaiting decision')).toBeInTheDocument();
     expect(await axeViolations(container)).toEqual([]);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Resolve: Designation differs' }));
-    const dialog = screen.getByRole('dialog', { name: 'Resolve: Designation differs' });
-    // Additional evidence cannot be chosen when none was received.
-    expect(within(dialog).getByRole('radio', { name: /Additional evidence received/ })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Accept finding: Designation differs' }));
+    const dialog = screen.getByRole('dialog', { name: 'Accept finding: Designation differs' });
+    // Accepting offers only the reasons that keep the difference open as a follow-up.
+    expect(within(dialog).getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual([
+      'REQUIRES_AUTHORITATIVE_VERIFICATION', 'INSUFFICIENT_EVIDENCE',
+    ]);
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save decision' }));
     expect(within(dialog).getByText('Choose a resolution.')).toBeInTheDocument();
     expect(within(dialog).getByText(/note of at least 10 characters/)).toBeInTheDocument();
@@ -77,12 +79,12 @@ describe('DiscrepancyList human review', () => {
     expect(screen.getByText('Decision: Acceptable explanation')).toBeInTheDocument();
     expect(screen.getByText('Earlier decisions (1)')).toBeInTheDocument();
     expect(screen.getByText('Clarification requested')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Request clarification/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Request more information/ })).not.toBeInTheDocument();
   });
 
   it('requests clarification with a message', async () => {
     const { spy } = renderList(workspace(), { 'POST /cases/c1/clarifications': { status: 201, body: [] } });
-    await userEvent.click(screen.getByRole('button', { name: 'Request clarification: Designation differs' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Request more information: Designation differs' }));
     const dialog = screen.getByRole('dialog', { name: 'Request clarification from the candidate' });
     expect(within(dialog).getByRole('checkbox', { name: /Designation differs/ })).toBeChecked();
     await userEvent.type(within(dialog).getByLabelText(/Message to the candidate/), 'Please explain the designation shown.');
@@ -94,7 +96,7 @@ describe('DiscrepancyList human review', () => {
 
   it('read-only reviewers see no actions', () => {
     renderList(workspace({ can_act: false }));
-    expect(screen.queryByRole('button', { name: /Resolve/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Accept finding|Reject finding|Add comment|Escalate/ })).not.toBeInTheDocument();
   });
 });
 

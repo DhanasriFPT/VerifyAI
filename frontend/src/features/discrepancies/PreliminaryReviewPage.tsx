@@ -1,4 +1,5 @@
 import { RefreshCw } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   Alert,
@@ -18,12 +19,14 @@ import { useComparisonCommand, usePreliminaryReview } from './api';
 import { CompleteReviewButton } from './CompleteReviewButton';
 import { DiscrepancyList, ExplanationBlock } from './DiscrepancyList';
 import { ClarificationsPanel, ReviewSummary } from './ReviewPanels';
+import { EvidenceChecks, EvidenceViewToggle, type EvidenceView } from './EvidenceChecks';
 import { EvidenceMatrix } from './EvidenceMatrix';
 
 export function PreliminaryReviewPage() {
   const { caseId = '' } = useParams();
   const q = usePreliminaryReview(caseId);
   const rerun = useComparisonCommand(caseId, 'rerun');
+  const [view, setView] = useState<EvidenceView>('table');
   const back = (
     <Link to={`/cases/${caseId}`} className={linkClass}>
       Back to case
@@ -94,6 +97,7 @@ export function PreliminaryReviewPage() {
               &ldquo;Possible match&rdquo; means the values are the same only after an approved normalisation (for example
               &ldquo;Private Limited&rdquo; and &ldquo;Pvt Ltd&rdquo;). Any other difference is marked for review.
             </p>
+            {run.sections.length > 0 && <EvidenceViewToggle value={view} onChange={setView} />}
             {run.sections.length === 0 ? (
               <EmptyState title="Nothing to compare" />
             ) : (
@@ -103,7 +107,7 @@ export function PreliminaryReviewPage() {
                 <div key={s.key} className="flex flex-col gap-2">
                   <h3 className="text-body font-semibold text-ink">{s.title}</h3>
                   {summary && <ExplanationBlock explanation={summary} label="Summary of this section" />}
-                  <EvidenceMatrix caseId={caseId} section={s} />
+                  {view === 'checks' ? <EvidenceChecks section={s} /> : <EvidenceMatrix caseId={caseId} section={s} />}
                 </div>
                 );
               })

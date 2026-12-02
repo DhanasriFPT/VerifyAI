@@ -1,41 +1,62 @@
 import { useState } from 'react';
 import { Alert, Button, Checkbox, Modal, RadioGroup, Textarea } from '../../design-system';
 import { fieldErrors, problemMessage } from '../../lib/problems';
-import { useRequestClarification, useResolve, type Discrepancy, type DiscrepancyReview, type ResolutionType } from './api';
-import { RESOLUTION_OPTIONS } from './presentation';
+import {
+  useAddReviewNote,
+  useRequestClarification,
+  useResolve,
+  type Discrepancy,
+  type DiscrepancyReview,
+  type FindingDecision,
+  type NoteKind,
+  type ResolutionType,
+} from './api';
+import { FINDING_DECISION, RESOLUTION_OPTIONS } from './presentation';
 
 const MIN = 10;
 
-/** Record a human decision on one discrepancy. A note is always required. */
+/**
+ * Record a human decision on one discrepancy: accept the finding (the difference stands) or
+ * reject it (cleared), with a reason and a note. Without ``decision`` every reason is offered.
+ */
 export function ResolveModal({
   caseId,
   discrepancy,
   review,
   hasAdditionalEvidence,
+  decision,
   onClose,
 }: {
   caseId: string;
   discrepancy: Discrepancy;
   review: DiscrepancyReview;
   hasAdditionalEvidence: boolean;
+  decision?: FindingDecision;
   onClose: () => void;
 }) {
   const resolve = useResolve(caseId);
-  const [resolution, setResolution] = useState<string | undefined>(review.resolution?.resolution);
+  const offered = RESOLUTION_OPTIONS.filter((o) => !decision || o.decision === decision);
+  const current = review.resolution?.resolution;
+  const [resolution, setResolution] = useState<string | undefined>(
+    offered.some((o) => o.value === current) ? current : offered.length === 1 ? offered[0]?.value : undefined,
+  );
   const [note, setNote] = useState('');
   const [touched, setTouched] = useState(false);
   const errors = fieldErrors(resolve.error);
   const noteError = touched && note.trim().length < MIN ? `Give a note of at least ${MIN} characters.` : errors.note;
-  const options = RESOLUTION_OPTIONS.map((o) => ({
-    ...o,
-    disabled: o.value === 'ADDITIONAL_EVIDENCE_RECEIVED' && !hasAdditionalEvidence,
+  const options = offered.map(({ value, label, description }) => ({
+    value,
+    label,
+    description,
+    disabled: value === 'ADDITIONAL_EVIDENCE_RECEIVED' && !hasAdditionalEvidence,
   }));
+  const meta = decision ? FINDING_DECISION[decision] : null;
   return (
     <Modal
       open
       onOpenChange={(o) => !o && onClose()}
-      title={`Resolve: ${discrepancy.title}`}
-      description="Your decision and note are kept with the history of earlier decisions."
+      title={`${meta ? meta.action : 'Resolve'}: ${discrepancy.title}`}
+      description={`${meta ? `${meta.description} ` : ''}Your decision and note are kept with the history of earlier decisions.`}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
@@ -59,7 +80,7 @@ export function ResolveModal({
     >
       <div className="flex flex-col gap-4">
         <RadioGroup
-          legend="Resolution"
+          legend={decision ? 'Reason' : 'Resolution'}
           name="resolution"
           options={options}
           value={resolution}
@@ -76,6 +97,73 @@ export function ResolveModal({
           error={noteError}
         />
         {resolve.isError && !errors.note && !errors.resolution && <Alert tone="error">{problemMessage(resolve.error)}</Alert>}
+      </div>
+    </Modal>
+  );
+}
+
+const NOTE_COPY: Record<NoteKind, { title: string; description: string; label: string; hint: string; submit: string }> = {
+  COMMENT: {
+    title: 'Add comment',
+    description: 'An internal comment for the review team. It is not a decision and is never shown to the candidate.',
+    label: 'Comment',
+    hint: 'Use neutral wording: describe what you checked or what differs, not the candidate.',
+    submit: 'Save comment',
+  },
+  ESCALATION: {
+    title: 'Escalate',
+    description: 'Refer this finding to an administrator. Until they record a decision it stays open and the report cannot be approved.',
+    label: 'Reason for escalation',
+    hint: 'Say what needs a second opinion. Use neutral wording. Never shown to the candidate.',
+    submit: 'Escalate to administrator',
+  },
+};
+
+/** Add an internal comment, or escalate a finding to an administrator. */
+export function ReviewNoteModal({
+  caseId,
+  discrepancy,
+  kind,
+  onClose,
+}: {
+  caseId: string;
+  discrepancy: Discrepancy;
+  kind: NoteKind;
+  onClose: () => void;
+}) {
+  const add = useAddReviewNote(caseId);
+  const copy = NOTE_COPY[kind];
+  const [note, setNote] = useState('');
+  const [touched, setTouched] = useState(false);
+  const errors = fieldErrors(add.error);
+  const noteError = touched && note.trim().length < MIN ? `Write at least ${MIN} characters.` : errors.note;
+  return (
+    <Modal
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={`${copy.title}: ${discrepancy.title}`}
+      description={copy.description}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            loading={add.isPending}
+            onClick={() => {
+              setTouched(true);
+              if (note.trim().length < MIN) return;
+              add.mutate({ discrepancyId: discrepancy.id, kind, note: note.trim() }, { onSuccess: onClose });
+            }}
+          >
+            {copy.submit}
+          </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <Textarea label={copy.label} hint={copy.hint} value={note} onChange={(e) => setNote(e.target.value)} required rows={4} error={noteError} />
+        {add.isError && !errors.note && <Alert tone="error">{problemMessage(add.error)}</Alert>}
       </div>
     </Modal>
   );

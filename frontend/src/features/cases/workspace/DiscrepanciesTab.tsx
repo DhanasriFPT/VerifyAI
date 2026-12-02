@@ -1,20 +1,21 @@
-import { CheckCircle2, CircleDot, MessageSquare, RotateCcw } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, CircleDot, MessageSquare, RotateCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Badge, Button, Drawer, EmptyState, ErrorState, StatusBadge, type StatusTone } from '../../../design-system';
 import { formatDate } from '../../../lib/format';
 import { problemMessage } from '../../../lib/problems';
 import { usePreliminaryReview, type Discrepancy, type DiscrepancyReview } from '../../discrepancies/api';
+import { AnalystActions } from '../../discrepancies/AnalystActions';
 import { DiscrepancyList } from '../../discrepancies/DiscrepancyList';
 import { CODE_LABELS, IMPACT } from '../../discrepancies/presentation';
 import { RuleAssessment, SeverityBadge } from '../../discrepancies/RuleAssessment';
-import { ClarificationModal, ResolveModal } from '../../discrepancies/ReviewModals';
 import type { CaseDetail } from '../api';
 import { Block, FilterBar, Stats, TabSkeleton } from './shared';
 
-type Status = 'open' | 'follow-up' | 'clarification' | 'resolved';
+type Status = 'open' | 'escalated' | 'follow-up' | 'clarification' | 'resolved';
 
 const STATUS: Record<Status, { label: string; tone: StatusTone }> = {
   open: { label: 'Open', tone: 'neutral' },
+  escalated: { label: 'Escalated', tone: 'review' },
   'follow-up': { label: 'Needs follow-up', tone: 'review' },
   clarification: { label: 'Clarification requested', tone: 'incomplete' },
   resolved: { label: 'Resolved', tone: 'ok' },
@@ -31,6 +32,7 @@ const AREA: Record<Discrepancy['subject_type'], string> = {
 
 function statusOf(r: DiscrepancyReview | undefined): Status {
   if (!r) return 'open';
+  if (r.state === 'ESCALATED') return 'escalated';
   if (r.state === 'RESOLVED') return 'resolved';
   if (r.clarification_request_ids.length > 0) return 'clarification';
   return r.state === 'FOLLOW_UP' ? 'follow-up' : 'open';
@@ -55,7 +57,6 @@ export default function DiscrepanciesTab({ c }: { c: CaseDetail }) {
   const q = usePreliminaryReview(c.id, c.submitted_at !== null);
   const [filter, setFilter] = useState<'all' | Status>('all');
   const [openId, setOpenId] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<{ kind: 'resolve' | 'clarify'; id: string } | null>(null);
 
   const run = q.data?.run;
   const review = q.data?.review ?? null;
@@ -79,9 +80,6 @@ export default function DiscrepanciesTab({ c }: { c: CaseDetail }) {
   const count = (s: Status) => rows.filter((r) => r.status === s).length;
   const visible = filter === 'all' ? rows : rows.filter((r) => r.status === filter);
   const active = openId ? run.discrepancies.find((d) => d.id === openId) : undefined;
-  const dialogItem = dialog ? run.discrepancies.find((d) => d.id === dialog.id) : undefined;
-  const dialogReview = dialog ? byId.get(dialog.id) : undefined;
-  const withEvidence = new Set(review?.clarifications.filter((x) => x.attachments.length > 0).flatMap((x) => x.discrepancy_ids) ?? []);
 
   return (
     <div className="flex flex-col gap-4">
@@ -89,6 +87,7 @@ export default function DiscrepanciesTab({ c }: { c: CaseDetail }) {
         label="Discrepancy summary"
         items={[
           { label: 'Open', value: count('open'), icon: <CircleDot aria-hidden="true" width={14} height={14} /> },
+          { label: 'Escalated', value: count('escalated'), icon: <ArrowUpRight aria-hidden="true" width={14} height={14} /> },
           { label: 'Needs follow-up', value: count('follow-up'), icon: <RotateCcw aria-hidden="true" width={14} height={14} /> },
           { label: 'Clarification requested', value: count('clarification'), icon: <MessageSquare aria-hidden="true" width={14} height={14} /> },
           { label: 'Resolved', value: count('resolved'), icon: <CheckCircle2 aria-hidden="true" width={14} height={14} /> },
@@ -102,6 +101,7 @@ export default function DiscrepanciesTab({ c }: { c: CaseDetail }) {
         options={[
           { value: 'all', label: 'All', count: rows.length },
           { value: 'open', label: 'Open', count: count('open') },
+          { value: 'escalated', label: 'Escalated', count: count('escalated') },
           { value: 'follow-up', label: 'Needs follow-up', count: count('follow-up') },
           { value: 'clarification', label: 'Clarification', count: count('clarification') },
           { value: 'resolved', label: 'Resolved', count: count('resolved') },
@@ -121,6 +121,7 @@ export default function DiscrepanciesTab({ c }: { c: CaseDetail }) {
           {visible.map(({ d, status }) => {
             const v = values(d);
             const st = STATUS[status];
+            const dr = byId.get(d.id);
             return (
               <li key={d.id} className="rounded-lg border border-border bg-card p-4 shadow-card">
                 <article aria-label={d.title}>
@@ -157,16 +158,7 @@ export default function DiscrepanciesTab({ c }: { c: CaseDetail }) {
                     <Button variant="secondary" onClick={() => setOpenId(d.id)} aria-label={`View evidence: ${d.title}`}>
                       View Evidence
                     </Button>
-                    {review?.can_act && status !== 'resolved' && (
-                      <Button variant="ghost" onClick={() => setDialog({ kind: 'clarify', id: d.id })} aria-label={`Request clarification: ${d.title}`}>
-                        Request Clarification
-                      </Button>
-                    )}
-                    {review?.can_act && byId.get(d.id) && (
-                      <Button variant="ghost" onClick={() => setDialog({ kind: 'resolve', id: d.id })} aria-label={`${status === 'resolved' ? 'Change decision' : 'Resolve'}: ${d.title}`}>
-                        {status === 'resolved' ? 'Change decision' : 'Resolve'}
-                      </Button>
-                    )}
+                    {review && dr && <AnalystActions caseId={c.id} discrepancy={d} review={dr} workspace={review} items={run.discrepancies} />}
                   </div>
                 </article>
               </li>
@@ -179,22 +171,6 @@ export default function DiscrepanciesTab({ c }: { c: CaseDetail }) {
         <Drawer open onOpenChange={(o) => !o && setOpenId(null)} size="lg" title={active.title} description={`${areaOf(active)} · ${STATUS[statusOf(byId.get(active.id))].label}`}>
           <DiscrepancyList caseId={c.id} items={[active]} review={review} />
         </Drawer>
-      )}
-      {dialog?.kind === 'resolve' && dialogItem && dialogReview && (
-        <ResolveModal
-          caseId={c.id}
-          discrepancy={dialogItem}
-          review={dialogReview}
-          hasAdditionalEvidence={withEvidence.has(dialogItem.id)}
-          onClose={() => setDialog(null)}
-        />
-      )}
-      {dialog?.kind === 'clarify' && dialogItem && (
-        <ClarificationModal
-          caseId={c.id}
-          discrepancies={[dialogItem, ...run.discrepancies.filter((d) => d.id !== dialogItem.id && statusOf(byId.get(d.id)) !== 'resolved')]}
-          onClose={() => setDialog(null)}
-        />
       )}
     </div>
   );

@@ -35,22 +35,51 @@ RESOLUTION_LABELS: dict[ResolutionType, str] = {
     ResolutionType.REQUIRES_AUTHORITATIVE_VERIFICATION: "Requires authoritative verification",
 }
 
+
+class FindingDecision(StrEnum):
+    """How the analyst's decision relates to the AI-assisted finding."""
+
+    STANDS = "STANDS"  # the difference stands; it needs follow-up
+    CLEARED = "CLEARED"  # the analyst cleared it; nothing remains for this finding
+
+
 # Decisions that leave something for a person to follow up outside VerifyAI.
 FOLLOW_UP = frozenset(
     {ResolutionType.INSUFFICIENT_EVIDENCE, ResolutionType.REQUIRES_AUTHORITATIVE_VERIFICATION}
 )
 
 
+def finding_decision(resolution: ResolutionType) -> FindingDecision:
+    """Accept finding = the difference stands (follow-up); reject = the analyst cleared it."""
+    return FindingDecision.STANDS if resolution in FOLLOW_UP else FindingDecision.CLEARED
+
+
 class ReviewState(StrEnum):
     OPEN = "OPEN"  # no human decision yet
     RESOLVED = "RESOLVED"  # decided; nothing left to follow up
     FOLLOW_UP = "FOLLOW_UP"  # decided; needs follow-up (insufficient / authoritative check)
+    ESCALATED = "ESCALATED"  # referred to an administrator; waits for their decision
 
 
-def review_state(resolution: ResolutionType | None) -> ReviewState:
+def review_state(resolution: ResolutionType | None, *, escalated: bool = False) -> ReviewState:
+    if escalated:
+        return ReviewState.ESCALATED
     if resolution is None:
         return ReviewState.OPEN
     return ReviewState.FOLLOW_UP if resolution in FOLLOW_UP else ReviewState.RESOLVED
+
+
+class NoteKind(StrEnum):
+    """Analyst notes on a discrepancy that are not decisions."""
+
+    COMMENT = "COMMENT"  # internal comment; never shown to the candidate
+    ESCALATION = "ESCALATION"  # refer the finding to an administrator for the decision
+
+
+NOTE_LABELS: dict[NoteKind, str] = {
+    NoteKind.COMMENT: "Comment",
+    NoteKind.ESCALATION: "Escalated",
+}
 
 
 @dataclass(frozen=True)

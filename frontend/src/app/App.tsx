@@ -21,6 +21,10 @@ import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { PreliminaryReportPage } from '../features/discrepancies/PreliminaryReportPage';
 import { PreliminaryReviewPage } from '../features/discrepancies/PreliminaryReviewPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
+import { ImportFromZohoPage } from '../features/integrations/ImportFromZohoPage';
+import { IntegrationsPage } from '../features/integrations/IntegrationsPage';
+import { ZohoCallbackPage } from '../features/integrations/ZohoCallbackPage';
+import { ZohoPeoplePage } from '../features/integrations/ZohoPeoplePage';
 import { ExtractionReviewPage } from '../features/review/ExtractionReviewPage';
 import { HumanReviewPage } from '../features/review/HumanReviewPage';
 import { AppShell } from '../features/shell/AppShell';
@@ -47,11 +51,13 @@ const PAGES: Record<string, () => JSX.Element> = {
   '/templates': () => <TemplatesPage />,
   '/documents': () => <DocumentsListPage />,
   '/discrepancies': () => <DiscrepanciesListPage />,
+  '/integrations': () => <IntegrationsPage />,
 };
 
 /** Sub-pages below a navigation item: [path, permission, page]. */
 const SUB_PAGES: Array<[string, Permission, () => JSX.Element]> = [
   ['candidates/new', 'candidates:manage', () => <CreateCandidatePage />],
+  ['candidates/import-zoho', 'candidates:import', () => <ImportFromZohoPage />],
   ['candidates/:candidateId', 'candidates:read', () => <CandidateDetailPage />],
   ['cases/new', 'cases:manage', () => <CreateCasePage />],
   ['cases/:caseId', 'cases:read', () => <CaseDetailPage />],
@@ -62,6 +68,8 @@ const SUB_PAGES: Array<[string, Permission, () => JSX.Element]> = [
   ['templates/new', 'templates:manage', () => <TemplateEditorPage />],
   ['templates/:templateId', 'templates:read', () => <TemplateDetailPage />],
   ['templates/:templateId/new-version', 'templates:manage', () => <TemplateEditorPage />],
+  ['integrations/zoho', 'integrations:read', () => <ZohoPeoplePage />],
+  ['integrations/zoho/callback', 'integrations:manage', () => <ZohoCallbackPage />],
 ];
 
 export function AppRoutes() {

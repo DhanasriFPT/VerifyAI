@@ -27,6 +27,7 @@ import {
 } from '../../discrepancies/api';
 import { CompleteReviewButton } from '../../discrepancies/CompleteReviewButton';
 import { ExplanationBlock } from '../../discrepancies/DiscrepancyList';
+import { EvidenceChecks, EvidenceViewToggle, type EvidenceView } from '../../discrepancies/EvidenceChecks';
 import { EvidenceMatrix } from '../../discrepancies/EvidenceMatrix';
 import { CELL_MATCH, REVIEW_STATUS_NOTE } from '../../discrepancies/presentation';
 import { CLASS_LABELS, useDocumentAnalysis } from '../../review/api';
@@ -110,6 +111,7 @@ export default function EvidenceTab({ c }: { c: CaseDetail }) {
   const rerun = useComparisonCommand(c.id, 'rerun');
   const [filter, setFilter] = useState<MatrixFilter>('all');
   const [source, setSource] = useState<Source | null>(null);
+  const [view, setView] = useState<EvidenceView>('table');
   const run = q.data?.run;
   const counts = useMemo(() => {
     const rows = run?.sections.flatMap((s) => s.rows) ?? [];
@@ -170,6 +172,7 @@ export default function EvidenceTab({ c }: { c: CaseDetail }) {
         {rerun.isError && <Alert tone="error" className="mt-2">{problemMessage(rerun.error)}</Alert>}
       </Block>
 
+      <EvidenceViewToggle value={view} onChange={setView} />
       <FilterBar
         label="Filter evidence fields"
         value={filter}
@@ -188,7 +191,11 @@ export default function EvidenceTab({ c }: { c: CaseDetail }) {
             <section key={s.key} aria-label={s.title} className="flex flex-col gap-2 rounded-lg border border-border bg-card p-4 shadow-card">
               <h2 className="text-card-title text-ink">{s.title}</h2>
               {summary && <ExplanationBlock explanation={summary} label="Summary of this section" />}
-              <EvidenceMatrix caseId={c.id} section={s} linkDocuments={false} onViewSource={(cell, row, column) => setSource({ cell, row, column })} />
+              {view === 'checks' ? (
+                <EvidenceChecks section={s} />
+              ) : (
+                <EvidenceMatrix caseId={c.id} section={s} linkDocuments={false} onViewSource={(cell, row, column) => setSource({ cell, row, column })} />
+              )}
             </section>
           );
         })

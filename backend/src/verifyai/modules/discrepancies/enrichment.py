@@ -44,6 +44,7 @@ ACTIONS = (
 # Severity of each rule's finding. Never a verdict: MEDIUM means "a person must look at this".
 POLICY: dict[C, tuple[str, str]] = {
     C.NAME_MISMATCH: ("MEDIUM", Action.MANUAL_REVIEW_REQUIRED),
+    C.NAME_VARIATION: ("LOW", Action.MANUAL_REVIEW_REQUIRED),
     C.EMPLOYER_NAME_MISMATCH: ("MEDIUM", Action.MANUAL_REVIEW_REQUIRED),
     C.EMPLOYEE_ID_MISMATCH: ("MEDIUM", Action.MANUAL_REVIEW_REQUIRED),
     C.DESIGNATION_MISMATCH: ("LOW", Action.MANUAL_REVIEW_REQUIRED),

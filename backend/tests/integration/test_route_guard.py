@@ -48,6 +48,8 @@ def test_public_allowlist_is_minimal(app: FastAPI) -> None:
         f"{API_PREFIX}/auth/password/forgot",
         f"{API_PREFIX}/auth/password/reset",
         f"{API_PREFIX}/auth/invitations/accept",
+        # Zoho People webhook: authenticated by a per-organisation secret header (Milestone 11).
+        f"{API_PREFIX}/integrations/zoho/webhook",
     }
     assert all(method == "POST" for method, path in PUBLIC_ROUTES if "/auth/" in path)
 

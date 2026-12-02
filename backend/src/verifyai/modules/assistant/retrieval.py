@@ -296,7 +296,7 @@ _TOPIC_CODES: tuple[tuple[str, frozenset[str]], ...] = (
     (r"start|joining|\bend\b|leaving|date|period", DATE_CODES),
     (r"employer|company", frozenset({"EMPLOYER_NAME_MISMATCH", "UAN_EMPLOYER_MISMATCH"})),
     (r"employee id", frozenset({"EMPLOYEE_ID_MISMATCH"})),
-    (r"\bname\b", frozenset({"NAME_MISMATCH"})),
+    (r"\bname\b", frozenset({"NAME_MISMATCH", "NAME_VARIATION"})),
     (r"degree", frozenset({"DEGREE_MISMATCH"})),
     (r"institut|university|college", frozenset({"INSTITUTION_MISMATCH"})),
     (r"speciali[sz]ation|branch", frozenset({"SPECIALIZATION_MISMATCH"})),

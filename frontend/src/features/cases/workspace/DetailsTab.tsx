@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { DetailList, ErrorState, LoadingState, StatusBadge } from '../../../design-system';
+import { Alert, DetailList, ErrorState, LoadingState, StatusBadge } from '../../../design-system';
 import { formatDate, formatDateTime } from '../../../lib/format';
 import { linkClass } from '../../../lib/linkStyles';
 import { hasPermission, useMe } from '../../auth/useAuth';
@@ -9,6 +9,7 @@ import { AREA_LABELS, INVITATION_LABELS } from '../presentation';
 import { CandidateLinkCard } from './CandidateLinkCard';
 import { deliveryLabel } from './invitation';
 import { Block } from './shared';
+import { ZohoStatusPanel } from './ZohoStatusPanel';
 
 const REVIEW_LABELS: Record<string, string> = {
   IDENTITY: 'Identity Document Review',
@@ -22,8 +23,21 @@ function CandidateProvided({ caseId }: { caseId: string }) {
   if (submission.isPending) return <LoadingState compact label="Loading candidate information" />;
   if (submission.isError) return <ErrorState onRetry={() => void submission.refetch()} />;
   const s = submission.data;
+  const review = s.record_review;
   return (
     <div className="grid gap-6 lg:grid-cols-3">
+      {review && (
+        <Alert tone={review.confirmed ? 'info' : 'warning'} className="lg:col-span-3">
+          {review.confirmed ? (
+            <>The candidate confirmed the details HR has on file ({formatDate(review.reviewed_at)}).</>
+          ) : (
+            <>
+              <span className="font-semibold">The candidate says the details HR has on file need correcting</span> ({formatDate(review.reviewed_at)}): “
+              {review.note}”. Correct the candidate record, or the record in Zoho People and then import the employee again.
+            </>
+          )}
+        </Alert>
+      )}
       <div>
         <h3 className="mb-2 text-button text-ink">Personal information</h3>
         {s.profile ? (
@@ -118,6 +132,7 @@ export default function DetailsTab({ c }: { c: CaseDetail }) {
             ['Department', c.candidate.department ?? '-'],
             ['Location', c.candidate.location ?? '-'],
             ['Expected joining', formatDate(c.candidate.expected_joining_date)],
+            ...(c.candidate.zoho_employee_id ? ([['Zoho People employee', c.candidate.zoho_employee_id]] as Array<[string, string]>) : []),
           ]}
         />
       </Block>
@@ -159,6 +174,8 @@ export default function DetailsTab({ c }: { c: CaseDetail }) {
       </Block>
 
       {hasPermission(me, 'cases:manage') && <CandidateLinkCard caseId={c.id} />}
+
+      {hasPermission(me, 'integrations:sync') && c.candidate.zoho_employee_id && <ZohoStatusPanel caseId={c.id} />}
 
       <Block title="Invitation" className="lg:col-span-2">
         {options.data?.email_mode === 'DEVELOPMENT' && (

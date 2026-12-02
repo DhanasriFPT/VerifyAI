@@ -65,11 +65,14 @@ from verifyai.modules.cases.models import (
 from verifyai.modules.discrepancies.explanations import ExplainItem, explain, item_from_evidence
 from verifyai.modules.discrepancies.models import ComparisonRun, Discrepancy
 from verifyai.modules.discrepancies.review_domain import (
+    NOTE_LABELS,
     RESOLUTION_LABELS,
+    NoteKind,
     ReportStatus,
     ResolutionType,
     ReviewedItem,
     ReviewState,
+    finding_decision,
     review_state,
     reviewed_outcome,
 )
@@ -79,6 +82,7 @@ from verifyai.modules.discrepancies.review_models import (
     ClarificationResponse,
     DiscrepancyExplanation,
     DiscrepancyResolution,
+    DiscrepancyReviewNote,
     PreliminaryReport,
     ReportApproval,
 )
@@ -93,6 +97,8 @@ from verifyai.modules.discrepancies.review_schemas import (
     ReportBrief,
     ResolutionIn,
     ResolutionOut,
+    ReviewNoteIn,
+    ReviewNoteOut,
     ReviewWorkspace,
 )
 from verifyai.modules.discrepancies.rules import Impact
@@ -101,6 +107,7 @@ from verifyai.modules.documents.models import CandidateDocument, DocumentVersion
 from verifyai.modules.documents.scanning import MalwareScanner
 from verifyai.modules.documents.storage import DocumentStorage
 from verifyai.modules.identity.models import Organization, User
+from verifyai.modules.identity.permissions import RoleCode
 from verifyai.modules.identity.service import Principal
 from verifyai.modules.intelligence.service import _case, can_review
 
@@ -228,9 +235,101 @@ def resolutions_by_discrepancy(
 def _resolution_out(r: DiscrepancyResolution, names: dict[uuid.UUID, str]) -> ResolutionOut:
     rt = ResolutionType(r.resolution)
     return ResolutionOut(
-        id=r.id, version_no=r.version_no, resolution=rt, label=RESOLUTION_LABELS[rt], note=r.note,
+        id=r.id, version_no=r.version_no, resolution=rt, label=RESOLUTION_LABELS[rt],
+        finding_decision=finding_decision(rt), note=r.note,
         resolved_by_name=names.get(r.resolved_by), created_at=r.created_at,
     )  # fmt: skip
+
+
+# --- comments and escalations ---------------------------------------------------------------------
+
+
+def notes_by_discrepancy(
+    db: Session, discrepancy_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[DiscrepancyReviewNote]]:
+    out: dict[uuid.UUID, list[DiscrepancyReviewNote]] = defaultdict(list)
+    if discrepancy_ids:
+        for n in db.execute(
+            select(DiscrepancyReviewNote)
+            .where(DiscrepancyReviewNote.discrepancy_id.in_(discrepancy_ids))
+            .order_by(DiscrepancyReviewNote.created_at.desc(), DiscrepancyReviewNote.id)
+        ).scalars():
+            out[n.discrepancy_id].append(n)
+    return out
+
+
+def is_escalated(notes: list[DiscrepancyReviewNote], decisions: int) -> bool:
+    """Pending while no decision was recorded after the escalation was raised."""
+    return any(
+        n.kind == NoteKind.ESCALATION.value and n.resolution_version == decisions for n in notes
+    )
+
+
+def _is_admin(actor: Principal) -> bool:
+    return RoleCode.ADMIN.value in actor.roles
+
+
+def _note_out(n: DiscrepancyReviewNote, names: dict[uuid.UUID, str]) -> ReviewNoteOut:
+    kind = NoteKind(n.kind)
+    return ReviewNoteOut(
+        id=n.id, kind=kind, label=NOTE_LABELS[kind], note=n.note,
+        created_by_name=names.get(n.created_by), created_at=n.created_at,
+    )  # fmt: skip
+
+
+def _current_discrepancy(
+    db: Session, case: BgvCase, discrepancy_id: uuid.UUID
+) -> tuple[ComparisonRun, Discrepancy]:
+    run = latest_run(db, case.id)
+    d = db.get(Discrepancy, discrepancy_id)
+    if d is None or d.case_id != case.id:
+        raise NotFoundError("Discrepancy not found")
+    if run is None or d.run_id != run.id:
+        raise ConflictError("This discrepancy belongs to an earlier comparison run. Reload.")
+    return run, d
+
+
+def add_note(
+    db: Session, actor: Principal, case_id: uuid.UUID, discrepancy_id: uuid.UUID,
+    body: ReviewNoteIn, ip: str | None,
+) -> DiscrepancyReviewOut:  # fmt: skip
+    """An internal comment, or an escalation that leaves the decision to an administrator."""
+    case = _case(db, case_id, lock=True)
+    attempted = "escalate_discrepancy" if body.kind == NoteKind.ESCALATION else "comment"
+    require_actor(db, actor, case, ip, attempted)
+    require_active_review(case, "Commenting on or escalating a discrepancy")
+    run, d = _current_discrepancy(db, case, discrepancy_id)
+    note = _policy_text(body.note, "note", "The note")
+    if note is None or len(note) < MIN_TEXT:
+        raise UnprocessableError(
+            f"Write a note of at least {MIN_TEXT} characters.", extra={"field": "note"}
+        )
+    decisions = len(resolutions_by_discrepancy(db, [d.id])[d.id])
+    if body.kind == NoteKind.ESCALATION and is_escalated(
+        notes_by_discrepancy(db, [d.id])[d.id], decisions
+    ):
+        raise ConflictError("This discrepancy is already escalated and waits for a decision.")
+    ensure_analyst_review(db, actor, case, ip)
+    row = DiscrepancyReviewNote(
+        organization_id=case.organization_id, case_id=case.id, discrepancy_id=d.id,
+        kind=body.kind.value, note=note, resolution_version=decisions, created_by=actor.user_id,
+    )  # fmt: skip
+    db.add(row)
+    db.flush()
+    action = (
+        AuditAction.DISCREPANCY_ESCALATED
+        if body.kind == NoteKind.ESCALATION
+        else AuditAction.DISCREPANCY_COMMENTED
+    )
+    # The note text stays out of the audit trail (it may describe personal details).
+    audit.record(
+        db,
+        _event(actor, action, case.id, ip,
+               {"discrepancy_id": str(d.id), "code": d.code, "note_id": str(row.id),
+                "note_length": len(note)},
+               entity_type="discrepancy", entity_id=d.id),
+    )  # fmt: skip
+    return _workspace_items(db, actor, case, run, [d])[0]
 
 
 def _requests_by_discrepancy(
@@ -250,16 +349,24 @@ def resolve(
     case = _case(db, case_id, lock=True)
     require_actor(db, actor, case, ip, "resolve_discrepancy")
     require_active_review(case, "Resolving a discrepancy")
-    run = latest_run(db, case.id)
-    d = db.get(Discrepancy, discrepancy_id)
-    if d is None or d.case_id != case.id:
-        raise NotFoundError("Discrepancy not found")
-    if run is None or d.run_id != run.id:
-        raise ConflictError("This discrepancy belongs to an earlier comparison run. Reload.")
+    run, d = _current_discrepancy(db, case, discrepancy_id)
     note = _policy_text(body.note, "note", "The note")
     history = resolutions_by_discrepancy(db, [d.id])[d.id]
     if body.expected_version != len(history):
         raise ConflictError("This discrepancy was updated by someone else. Reload and try again.")
+    escalated = is_escalated(notes_by_discrepancy(db, [d.id])[d.id], len(history))
+    if escalated and not _is_admin(actor):
+        audit.record(
+            db,
+            _event(actor, AuditAction.PERMISSION_DENIED, case.id, ip,
+                   {"attempted": "resolve_discrepancy", "rule": "escalated_requires_admin",
+                    "discrepancy_id": str(d.id)},
+                   outcome=AuditOutcome.DENIED),
+        )  # fmt: skip
+        db.commit()  # keep the denial audit although the request fails
+        raise PermissionDeniedError(
+            "This discrepancy was escalated. An administrator records the decision."
+        )
     if body.resolution == ResolutionType.ADDITIONAL_EVIDENCE_RECEIVED and not _has_attachment(
         db, case.id, d.id
     ):
@@ -281,11 +388,13 @@ def resolve(
         db,
         _event(actor, AuditAction.DISCREPANCY_RESOLVED, case.id, ip,
                {"discrepancy_id": str(d.id), "code": d.code, "resolution": body.resolution.value,
+                "finding_decision": finding_decision(body.resolution).value,
                 "version_no": row.version_no,
-                "previous": previous.resolution if previous else None},
+                "previous": previous.resolution if previous else None,
+                "cleared_escalation": escalated},
                entity_type="discrepancy", entity_id=d.id),
     )  # fmt: skip
-    return _workspace_items(db, case, run, [d])[0]
+    return _workspace_items(db, actor, case, run, [d])[0]
 
 
 def _has_attachment(db: Session, case_id: uuid.UUID, discrepancy_id: uuid.UUID) -> bool:
@@ -689,44 +798,69 @@ def respond(
 
 
 def _workspace_items(
-    db: Session, case: BgvCase, run: ComparisonRun, items: list[Discrepancy]
+    db: Session, actor: Principal, case: BgvCase, run: ComparisonRun, items: list[Discrepancy]
 ) -> list[DiscrepancyReviewOut]:
     ids = [d.id for d in items]
     history = resolutions_by_discrepancy(db, ids)
+    notes = notes_by_discrepancy(db, ids)
     per_d, _ = latest_explanations(db, run.id)
     requests = _requests_by_discrepancy(case_requests(db, case.id))
-    names = _names(db, {r.resolved_by for rs in history.values() for r in rs})
+    names = _names(
+        db,
+        {r.resolved_by for rs in history.values() for r in rs}
+        | {n.created_by for ns in notes.values() for n in ns},
+    )
+    can_act = can_review(actor, case) and CaseStatus(case.status) in ACTIVE_REVIEW
     out = []
     for d in items:
         hist = history.get(d.id, [])
         current = hist[0] if hist else None
+        escalated = is_escalated(notes.get(d.id, []), len(hist))
         exp = per_d.get(d.id)
         out.append(
             DiscrepancyReviewOut(
                 discrepancy_id=d.id,
-                state=review_state(ResolutionType(current.resolution) if current else None),
+                state=review_state(
+                    ResolutionType(current.resolution) if current else None, escalated=escalated
+                ),
                 resolution=_resolution_out(current, names) if current else None,
                 history=[_resolution_out(r, names) for r in hist],
                 explanation=explanation_out(exp) if exp else None,
                 clarification_request_ids=[r.id for r in requests.get(d.id, [])],
+                notes=[_note_out(n, names) for n in notes.get(d.id, [])],
+                escalated=escalated,
+                can_decide=can_act and (not escalated or _is_admin(actor)),
             )
         )  # fmt: skip
     return out
 
 
-def reviewed_outcome_for(db: Session, run: ComparisonRun) -> tuple[PreliminaryOutcome, int, int]:
+def review_counts(db: Session, run: ComparisonRun) -> tuple[PreliminaryOutcome, int, int, int]:
+    """Outcome implied by human decisions, and the open / follow-up / escalated counts.
+
+    An escalated discrepancy counts as open (it needs an administrator's decision) and keeps its
+    comparison impact until then."""
     items = run_discrepancies(db, run.id)
-    history = resolutions_by_discrepancy(db, [d.id for d in items])
+    ids = [d.id for d in items]
+    history = resolutions_by_discrepancy(db, ids)
+    notes = notes_by_discrepancy(db, ids)
     reviewed: list[ReviewedItem] = []
-    open_count = follow_up = 0
+    open_count = follow_up = escalated_count = 0
     for d in items:
-        h = history.get(d.id)
-        res = ResolutionType(h[0].resolution) if h else None
-        state = review_state(res)
-        open_count += state == ReviewState.OPEN
+        h = history.get(d.id, [])
+        escalated = is_escalated(notes.get(d.id, []), len(h))
+        res = ResolutionType(h[0].resolution) if h and not escalated else None
+        state = review_state(res, escalated=escalated)
+        open_count += state in (ReviewState.OPEN, ReviewState.ESCALATED)
         follow_up += state == ReviewState.FOLLOW_UP
+        escalated_count += escalated
         reviewed.append(ReviewedItem(Impact(d.impact), res))
-    return reviewed_outcome(reviewed), open_count, follow_up
+    return reviewed_outcome(reviewed), open_count, follow_up, escalated_count
+
+
+def reviewed_outcome_for(db: Session, run: ComparisonRun) -> tuple[PreliminaryOutcome, int, int]:
+    outcome, open_count, follow_up, _ = review_counts(db, run)
+    return outcome, open_count, follow_up
 
 
 def latest_report_brief(db: Session, case_id: uuid.UUID) -> ReportBrief | None:
@@ -751,12 +885,13 @@ def latest_report_brief(db: Session, case_id: uuid.UUID) -> ReportBrief | None:
 def workspace(db: Session, actor: Principal, case: BgvCase, run: ComparisonRun) -> ReviewWorkspace:
     items = run_discrepancies(db, run.id)
     _, per_s = latest_explanations(db, run.id)
-    outcome, open_count, follow_up = reviewed_outcome_for(db, run)
+    outcome, open_count, follow_up, escalated = review_counts(db, run)
     return ReviewWorkspace(
         can_act=can_review(actor, case) and CaseStatus(case.status) in ACTIVE_REVIEW,
-        discrepancies=_workspace_items(db, case, run, items),
+        discrepancies=_workspace_items(db, actor, case, run, items),
         section_explanations={k: explanation_out(v) for k, v in per_s.items()},
         clarifications=clarifications_out(db, case.id),
-        open_count=open_count, follow_up_count=follow_up, reviewed_outcome=outcome,
+        open_count=open_count, follow_up_count=follow_up, escalated_count=escalated,
+        reviewed_outcome=outcome,
         latest_report=latest_report_brief(db, case.id),
     )  # fmt: skip

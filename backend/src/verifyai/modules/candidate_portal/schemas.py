@@ -314,6 +314,46 @@ class ChecklistItem(BaseModel):
     uploaded_count: int
 
 
+# --- details on file -------------------------------------------------------------------------
+
+
+class RecordOnFile(BaseModel):
+    """What the organisation's HR records hold about the candidate (read-only for them)."""
+
+    full_name: str
+    email: str
+    phone: str | None
+    position: str | None
+    department: str | None
+    location: str | None
+    expected_joining_date: date | None
+    source: Literal["HR_SYSTEM", "VERIFYAI"] = Field(
+        description="HR_SYSTEM = imported from the organisation's HR system (Zoho People)."
+    )
+    source_name: str | None
+
+
+class RecordReviewIn(StrictModel):
+    confirmed: bool
+    note: str | None = Field(
+        default=None, max_length=1000, description="Required when the details are not correct."
+    )
+
+    _note = field_validator("note")(_clean_text)
+
+    @model_validator(mode="after")
+    def _needs_note(self) -> RecordReviewIn:
+        if not self.confirmed and not self.note:
+            raise ValueError("Tell us what is wrong so HR can correct it")
+        return self
+
+
+class RecordReviewOut(BaseModel):
+    confirmed: bool
+    note: str | None
+    reviewed_at: datetime
+
+
 # --- overview ----------------------------------------------------------------------------------
 
 
@@ -336,6 +376,8 @@ class CandidateOverview(BaseModel):
     submitted_at: datetime | None
     checklist: list[ChecklistItem]
     max_upload_bytes: int
+    record_on_file: RecordOnFile | None = None
+    record_review: RecordReviewOut | None = None
 
 
 class CandidateSubmission(BaseModel):
@@ -347,3 +389,4 @@ class CandidateSubmission(BaseModel):
     educations: list[EducationOut]
     information_completed_at: datetime | None
     submitted_at: datetime | None
+    record_review: RecordReviewOut | None = None

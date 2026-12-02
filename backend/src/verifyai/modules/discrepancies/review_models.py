@@ -26,7 +26,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from verifyai.db.base import Base, UUIDPrimaryKey
 from verifyai.modules.cases.domain import PreliminaryOutcome
-from verifyai.modules.discrepancies.review_domain import ResolutionType
+from verifyai.modules.discrepancies.review_domain import NoteKind, ResolutionType
 
 EXPLANATION_SCOPES = ("DISCREPANCY", "SECTION")
 EXPLANATION_SOURCES = ("AI", "TEMPLATE")
@@ -171,6 +171,30 @@ class DiscrepancyResolution(UUIDPrimaryKey, Base):
     resolution: Mapped[str] = mapped_column(String(48), nullable=False)
     note: Mapped[str] = mapped_column(Text, nullable=False)
     resolved_by: Mapped[uuid.UUID] = _user_col()
+    created_at: Mapped[datetime] = _created()
+
+
+class DiscrepancyReviewNote(UUIDPrimaryKey, Base):
+    """An analyst comment or escalation on a discrepancy (append-only; never shown to the
+    candidate). An escalation is pending while no decision was recorded after it:
+    ``resolution_version`` is the number of decisions that existed when it was raised."""
+
+    __tablename__ = "discrepancy_review_notes"
+    __table_args__ = (
+        CheckConstraint(f"kind IN ({_in(NoteKind)})", name="kind"),
+        CheckConstraint("char_length(note) BETWEEN 10 AND 2000", name="note_length"),
+        CheckConstraint("resolution_version >= 0", name="resolution_version"),
+    )
+
+    organization_id: Mapped[uuid.UUID] = _org_col()
+    case_id: Mapped[uuid.UUID] = _case_col()
+    discrepancy_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("discrepancies.id"), nullable=False, index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False)
+    resolution_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_by: Mapped[uuid.UUID] = _user_col()
     created_at: Mapped[datetime] = _created()
 
 

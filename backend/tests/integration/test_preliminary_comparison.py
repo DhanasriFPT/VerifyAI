@@ -93,7 +93,7 @@ def test_reviewed_values_are_compared_and_outcome_set(
     assert (run["run_no"], run["trigger"], run["ruleset_version"]) == (
         1,
         "EXTRACTION_REVIEW_COMPLETED",
-        "prelim-rules-v1",
+        "prelim-rules-v2",
     )
     assert run["discrepancies"] == [] and len(run["input_digest"]) == 64
     assert {s["key"].split(":")[0] for s in run["sections"]} == {"identity", "employment",
@@ -122,7 +122,7 @@ def test_reviewed_values_are_compared_and_outcome_set(
     assert (change.actor_type, change.details["to"]) == ("USER", "PRELIMINARY_REVIEW")
     done = next(r for r in rows if r.action == "comparison.completed")
     assert done.actor_type == "SYSTEM" and done.details["outcome"] == "NO_MISMATCH_DETECTED"
-    assert done.details["ruleset_version"] == "prelim-rules-v1"
+    assert done.details["ruleset_version"] == "prelim-rules-v2"
     # Audit details carry codes and counts only, never compared values.
     assert "Synthetic Candidate" not in str(done.details)
     assert "Example" not in str(done.details)

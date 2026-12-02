@@ -1,9 +1,9 @@
-import { Plus, Search } from 'lucide-react';
+import { Download, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, DataTable, EmptyState, ErrorState, LoadingState, PageHeader } from '../../design-system';
 import { formatDate } from '../../lib/format';
-import { linkClass, primaryLinkButton } from '../../lib/linkStyles';
+import { linkClass, primaryLinkButton, secondaryLinkButton } from '../../lib/linkStyles';
 import { hasPermission, useMe } from '../auth/useAuth';
 import { CaseStatusBadge } from '../cases/CaseStatusBadge';
 import { useCandidates } from './api';
@@ -20,12 +20,20 @@ export function CandidateListPage() {
         title="Candidates"
         description="Candidate records and their preliminary BGV cases."
         actions={
-          hasPermission(me, 'candidates:manage') && (
-            <Link to="/candidates/new" className={primaryLinkButton}>
-              <Plus aria-hidden="true" width={16} height={16} />
-              Create candidate
-            </Link>
-          )
+          <div className="flex flex-wrap gap-2">
+            {hasPermission(me, 'candidates:import') && (
+              <Link to="/candidates/import-zoho" className={secondaryLinkButton}>
+                <Download aria-hidden="true" width={16} height={16} />
+                Import from Zoho
+              </Link>
+            )}
+            {hasPermission(me, 'candidates:manage') && (
+              <Link to="/candidates/new" className={primaryLinkButton}>
+                <Plus aria-hidden="true" width={16} height={16} />
+                Create candidate
+              </Link>
+            )}
+          </div>
         }
       />
       <Card>
@@ -82,6 +90,20 @@ export function CandidateListPage() {
               },
               { key: 'email', header: 'Email', className: 'min-w-[14rem] px-3 py-3 align-middle', render: (c) => <span className="[overflow-wrap:anywhere]">{c.email}</span> },
               { key: 'position', header: 'Position', render: (c) => c.position ?? '-' },
+              {
+                key: 'zoho',
+                nowrap: true,
+                header: 'Zoho ID',
+                render: (c) =>
+                  c.zoho ? (
+                    <span>
+                      {c.zoho.external_employee_id}
+                      <span className="block text-meta text-ink-secondary">Synced {formatDate(c.zoho.last_synced_at)}</span>
+                    </span>
+                  ) : (
+                    <span className="text-ink-secondary">-</span>
+                  ),
+              },
               {
                 key: 'status', nowrap: true,
                 header: 'Latest case',

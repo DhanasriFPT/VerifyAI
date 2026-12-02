@@ -128,7 +128,20 @@ IDENTITY_FIELDS = (
     _f("idDocumentType", "Identity document type", _K.TEXT),
     _f("maskedIdNumber", "Document number (masked)", _K.MASKED_IDENTIFIER),
 )
-RESUME_FIELDS = (CANDIDATE_NAME,)
+# A resume is free-form: the most recent employment and the first education entry, when
+# clearly structured (see mock_handlers). Comparison rules use only the name for now.
+RESUME_FIELDS = (
+    CANDIDATE_NAME,
+    _f("dateOfBirth", "Date of birth", _K.DATE),
+    _f("employerName", "Employer", _K.ORGANIZATION),
+    _f("designation", "Designation", _K.TEXT),
+    _f("startDate", "Start date", _K.DATE),
+    _f("endDate", "End date", _K.DATE),
+    _f("degree", "Degree", _K.TEXT),
+    _f("university", "University", _K.ORGANIZATION),
+    _f("institution", "Institution", _K.ORGANIZATION),
+    _f("graduationYear", "Graduation year", _K.YEAR),
+)
 
 FIELD_SETS: dict[DocumentClass, tuple[FieldSpec, ...]] = {
     DocumentClass.EXPERIENCE_LETTER: EMPLOYMENT_FIELDS,

@@ -276,3 +276,77 @@ describe('toTimelineItem', () => {
     expect(toTimelineItem({ ...base, action: 'unknown.action', details: {} }).title).toBe('unknown.action');
   });
 });
+
+describe('Starting a preliminary BGV case for a Zoho People employee', () => {
+  const ZOHO_CANDIDATE = {
+    id: 'cand-z',
+    candidate_code: 'CAND-00150',
+    full_name: 'Synthetic Zoho Employee',
+    email: 'synthetic.zoho@example.com',
+    phone: null,
+    position: 'Software Engineer',
+    department: 'Engineering',
+    location: null,
+    expected_joining_date: null,
+    created_at: '2026-11-30T10:00:00Z',
+    can_manage: true,
+    cases: [] as unknown[],
+    external_links: [
+      { provider: 'ZOHO_PEOPLE', external_employee_id: 'ZP-1001', link_method: 'CREATED', last_result: 'CREATED', last_synced_at: '2026-11-30T10:00:00Z' },
+    ],
+  };
+  const OPEN_CASE = {
+    id: 'case-9',
+    case_reference: 'BGV-2026-00009',
+    status: 'INVITED',
+    preliminary_outcome: null,
+    due_date: null,
+    created_at: '2026-11-29T10:00:00Z',
+    open: true,
+  };
+
+  it('uses the standard case form, shows the Zoho source and the candidate even beyond the first 100', async () => {
+    const spy = signedInAs(ME_HR, {
+      ...caseRoutes(),
+      '/candidates': { status: 200, body: CANDIDATES }, // the imported candidate is not in this list
+      '/candidates/cand-z': { status: 200, body: ZOHO_CANDIDATE },
+      'POST /cases': { status: 201, body: DETAIL },
+    });
+    const { container } = renderWithProviders(<AppRoutes />, { route: '/cases/new?candidateId=cand-z' });
+    expect(await screen.findByText(/Imported from Zoho People \(employee ZP-1001\)/)).toBeVisible();
+    expect(screen.getByRole('combobox', { name: /^Candidate/ })).toHaveValue('cand-z');
+    expect(screen.getByRole('heading', { name: 'Create BGV case', level: 1 })).toBeVisible();
+    expect(await axeViolations(container)).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Create case' }));
+    await waitFor(() => {
+      const post = spy.mock.calls.find(([u, init]) => String(u).endsWith('/cases') && init?.method === 'POST');
+      expect(JSON.parse(String(post?.[1]?.body))).toMatchObject({ candidate_id: 'cand-z' });
+    });
+  });
+
+  it('asks HR to confirm before creating a second open case', async () => {
+    const spy = signedInAs(ME_HR, {
+      ...caseRoutes(),
+      '/candidates': { status: 200, body: CANDIDATES },
+      '/candidates/cand-z': { status: 200, body: { ...ZOHO_CANDIDATE, cases: [OPEN_CASE] } },
+      'POST /cases': { status: 201, body: DETAIL },
+    });
+    renderWithProviders(<AppRoutes />, { route: '/cases/new?candidateId=cand-z' });
+    expect(await screen.findByText(/already has an open preliminary BGV case/)).toBeVisible();
+    expect(screen.getByRole('link', { name: 'BGV-2026-00009' })).toHaveAttribute('href', '/cases/case-9');
+    await userEvent.click(screen.getByRole('button', { name: 'Create case' }));
+    expect(await screen.findByText(/Confirm below to create another one/)).toBeVisible();
+    expect(spy.mock.calls.some(([u, init]) => String(u).endsWith('/cases') && init?.method === 'POST')).toBe(false);
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Create another case for this candidate' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create case' }));
+    await waitFor(() => expect(spy.mock.calls.some(([u, init]) => String(u).endsWith('/cases') && init?.method === 'POST')).toBe(true));
+  });
+
+  it('shows the Zoho employee ID on the case', async () => {
+    signedInAs(ME_HR, caseRoutes({ ...DETAIL, candidate: { ...DETAIL.candidate, zoho_employee_id: 'ZP-1001' } }));
+    renderWithProviders(<AppRoutes />, { route: '/cases/case-1?tab=details' });
+    expect(await screen.findByText('Zoho People employee')).toBeVisible();
+    expect(screen.getByText('ZP-1001')).toBeVisible();
+  });
+});

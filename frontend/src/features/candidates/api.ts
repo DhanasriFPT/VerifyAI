@@ -37,6 +37,16 @@ export interface CandidateListItem {
   case_count: number;
   latest_case_status: CaseStatus | null;
   created_at: string;
+  zoho?: ExternalLink | null;
+}
+
+/** Where a candidate came from in an external HR system (Zoho People). */
+export interface ExternalLink {
+  provider: string;
+  external_employee_id: string;
+  link_method: 'CREATED' | 'LINKED_BY_EMAIL';
+  last_result: 'CREATED' | 'LINKED' | 'UPDATED' | 'UNCHANGED';
+  last_synced_at: string;
 }
 
 export interface CandidateDetail extends Candidate {
@@ -47,8 +57,11 @@ export interface CandidateDetail extends Candidate {
     preliminary_outcome: PreliminaryOutcome | null;
     due_date: string | null;
     created_at: string;
+    /** Not cancelled, completed or handed over for authoritative verification. */
+    open?: boolean;
   }>;
   can_manage: boolean;
+  external_links?: ExternalLink[];
 }
 
 export function useCandidates(q: string) {

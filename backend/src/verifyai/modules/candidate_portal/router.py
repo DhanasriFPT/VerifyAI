@@ -37,6 +37,7 @@ from verifyai.modules.candidate_portal.schemas import (
     InvitationStatusOut,
     ProfileIn,
     ProfileOut,
+    RecordReviewIn,
 )
 from verifyai.modules.discrepancies import review
 from verifyai.modules.discrepancies.review_schemas import (
@@ -217,6 +218,15 @@ def remove_education(
 
 
 # --- completion & submission -----------------------------------------------------------------
+
+
+@router.post("/record-review", response_model=CandidateOverview)
+def review_record(
+    body: RecordReviewIn, request: Request, p: CandidatePrincipal = _cand, db: Session = _db,
+    settings: Settings = _settings,
+) -> CandidateOverview:  # fmt: skip
+    """Confirm the details HR holds about you, or tell HR what is wrong."""
+    return svc.review_record(db, p, body, client_ip(request), settings)
 
 
 @router.post("/information/complete", response_model=CandidateOverview)

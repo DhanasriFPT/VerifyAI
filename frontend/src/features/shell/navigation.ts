@@ -6,6 +6,7 @@ import {
   History,
   LayoutDashboard,
   LayoutTemplate,
+  Plug,
   Scale,
   Sparkles,
   UserCog,
@@ -113,6 +114,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: 'Administration',
   },
   {
+    to: '/integrations',
+    label: 'Integrations',
+    icon: Plug,
+    permission: 'integrations:read',
+    description: 'Connections to HR systems such as Zoho People.',
+    group: 'Administration',
+  },
+  {
     to: '/audit',
     label: 'Audit Trail',
     icon: History,
@@ -127,9 +136,10 @@ export interface Crumb {
   to?: string;
 }
 
-const SUB_PAGE_LABELS: Record<string, { new: string; detail: string }> = {
-  '/candidates': { new: 'Create candidate', detail: 'Candidate details' },
+const SUB_PAGE_LABELS: Record<string, { new: string; detail: string; pages?: Record<string, string> }> = {
+  '/candidates': { new: 'Create candidate', detail: 'Candidate details', pages: { 'import-zoho': 'Import from Zoho' } },
   '/cases': { new: 'Create BGV case', detail: 'Case details' },
+  '/integrations': { new: 'New integration', detail: 'Zoho People' },
 };
 
 export function breadcrumbsFor(pathname: string): Crumb[] {
@@ -139,6 +149,6 @@ export function breadcrumbsFor(pathname: string): Crumb[] {
   const rest = pathname.slice(item.to.length).replace(/^\/+|\/+$/g, '');
   if (!rest) return [{ label: 'Dashboard', to: '/' }, { label: item.label }];
   const labels = SUB_PAGE_LABELS[item.to];
-  const sub = rest === 'new' ? labels?.new : labels?.detail;
+  const sub = labels?.pages?.[rest] ?? (rest === 'new' ? labels?.new : labels?.detail);
   return [{ label: 'Dashboard', to: '/' }, { label: item.label, to: item.to }, { label: sub ?? 'Details' }];
 }

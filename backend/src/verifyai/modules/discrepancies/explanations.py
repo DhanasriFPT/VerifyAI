@@ -90,6 +90,7 @@ def item_from_evidence(
 
 _ASPECT_BY_CODE = {
     DiscrepancyCode.NAME_MISMATCH: "name",
+    DiscrepancyCode.NAME_VARIATION: "name",
     DiscrepancyCode.EMPLOYER_NAME_MISMATCH: "employer name",
     DiscrepancyCode.UAN_EMPLOYER_MISMATCH: "employer name",
     DiscrepancyCode.EMPLOYEE_ID_MISMATCH: "employee ID",

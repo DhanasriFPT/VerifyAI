@@ -225,6 +225,7 @@ def build_content(db: Session, case: BgvCase, run: ComparisonRun) -> dict[str, A
     evidence = _Evidence(doc_refs)
     items = rv.run_discrepancies(db, run.id)
     history = rv.resolutions_by_discrepancy(db, [d.id for d in items])
+    notes = rv.notes_by_discrepancy(db, [d.id for d in items])
     per_d, per_s = rv.latest_explanations(db, run.id)
     names = rv._names(db, {r.resolved_by for rs in history.values() for r in rs})
     outcome, open_count, follow_up = rv.reviewed_outcome_for(db, run)
@@ -243,7 +244,9 @@ def build_content(db: Session, case: BgvCase, run: ComparisonRun) -> dict[str, A
             "id": str(d.id), "code": d.code, "title": d.title, "impact": d.impact,
             "subject_type": d.subject_type, "field": d.field_name, "rule_id": d.rule_id,
             "finding": d.explanation, "ai_explanation": ai(per_d.get(d.id)),
-            "state": review_state(res).value,
+            "state": review_state(
+                res, escalated=rv.is_escalated(notes.get(d.id, []), len(h))
+            ).value,
             "resolution": {
                 "type": cur.resolution, "label": RESOLUTION_LABELS[ResolutionType(cur.resolution)],
                 "note": cur.note, "decided_by": names.get(cur.resolved_by),

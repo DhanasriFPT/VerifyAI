@@ -11,7 +11,7 @@ EXPECTED: dict[str, set[P]] = {
     "ADMIN": set(P),
     "HR_RECRUITER": {
         P.STAFF_PORTAL, P.DASHBOARD_VIEW, P.CANDIDATES_READ, P.CANDIDATES_MANAGE, P.CASES_READ,
-        P.CASES_MANAGE, P.REPORTS_READ,
+        P.CASES_MANAGE, P.REPORTS_READ, P.CANDIDATES_IMPORT, P.INTEGRATIONS_SYNC,
     },
     "BGV_ANALYST": {
         P.STAFF_PORTAL, P.DASHBOARD_VIEW, P.QUEUES_VIEW, P.CANDIDATES_READ, P.CASES_READ,
@@ -20,7 +20,7 @@ EXPECTED: dict[str, set[P]] = {
     },
     "AUDITOR": {
         P.STAFF_PORTAL, P.DASHBOARD_VIEW, P.CASES_READ, P.DOCUMENTS_READ, P.DISCREPANCIES_READ,
-        P.REPORTS_READ, P.AUDIT_READ, P.TEMPLATES_READ,
+        P.REPORTS_READ, P.AUDIT_READ, P.TEMPLATES_READ, P.INTEGRATIONS_READ,
     },
     "CANDIDATE": set(),
 }  # fmt: skip
@@ -55,5 +55,5 @@ def test_multiple_roles_union() -> None:
 
 
 def test_only_hr_and_admin_manage_candidates_and_cases() -> None:
-    for perm in (P.CANDIDATES_MANAGE, P.CASES_MANAGE):
+    for perm in (P.CANDIDATES_MANAGE, P.CASES_MANAGE, P.INTEGRATIONS_SYNC):
         assert {r for r, perms in EXPECTED.items() if perm in perms} == {"ADMIN", "HR_RECRUITER"}

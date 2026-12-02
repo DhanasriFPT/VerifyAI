@@ -21,6 +21,8 @@ export interface EvidenceRef {
   page: number | null;
   evidence_text: string | null;
   review_status: string | null;
+  /** Extraction confidence 0..1 of a document value (absent in older runs). */
+  confidence?: number | null;
 }
 
 export interface Discrepancy {
@@ -59,6 +61,8 @@ export interface MatrixCell {
   document_id: string | null;
   field_id: string | null;
   review_status: string | null;
+  /** Extraction confidence 0..1 of a document value (absent in older runs). */
+  confidence?: number | null;
 }
 
 export interface MatrixRow {
@@ -67,6 +71,8 @@ export interface MatrixRow {
   result: RowResult;
   codes: string[];
   cells: MatrixCell[];
+  /** Why the row has its result, in plain words (absent in older runs). */
+  reason?: string;
 }
 
 export interface MatrixColumn {
@@ -120,7 +126,19 @@ export type ResolutionType =
   | 'NO_MATERIAL_DIFFERENCE'
   | 'INSUFFICIENT_EVIDENCE'
   | 'REQUIRES_AUTHORITATIVE_VERIFICATION';
-export type ReviewState = 'OPEN' | 'RESOLVED' | 'FOLLOW_UP';
+export type ReviewState = 'OPEN' | 'RESOLVED' | 'FOLLOW_UP' | 'ESCALATED';
+/** STANDS: the difference stands (follow-up). CLEARED: the analyst cleared the finding. */
+export type FindingDecision = 'STANDS' | 'CLEARED';
+export type NoteKind = 'COMMENT' | 'ESCALATION';
+
+export interface ReviewNote {
+  id: string;
+  kind: NoteKind;
+  label: string;
+  note: string;
+  created_by_name: string | null;
+  created_at: string;
+}
 
 export interface Explanation {
   text: string;
@@ -137,6 +155,7 @@ export interface Resolution {
   version_no: number;
   resolution: ResolutionType;
   label: string;
+  finding_decision?: FindingDecision;
   note: string;
   resolved_by_name: string | null;
   created_at: string;
@@ -149,6 +168,11 @@ export interface DiscrepancyReview {
   history: Resolution[];
   explanation: Explanation | null;
   clarification_request_ids: string[];
+  /** Comments and escalations, newest first (internal; never shown to the candidate). */
+  notes?: ReviewNote[];
+  escalated?: boolean;
+  /** The viewer may accept or reject the finding (escalated: administrators only). */
+  can_decide?: boolean;
 }
 
 export interface Attachment {
@@ -179,6 +203,7 @@ export interface ReviewWorkspace {
   clarifications: Clarification[];
   open_count: number;
   follow_up_count: number;
+  escalated_count?: number;
   reviewed_outcome: PreliminaryOutcome;
   latest_report: { id: string; version_no: number; status: 'DRAFT' | 'APPROVED'; outcome: PreliminaryOutcome; created_at: string } | null;
 }
@@ -208,6 +233,15 @@ export function useResolve(caseId: string) {
     apiFetch<DiscrepancyReview>(`/cases/${caseId}/discrepancies/${v.discrepancyId}/resolutions`, {
       method: 'POST',
       body: { resolution: v.resolution, note: v.note, expected_version: v.expectedVersion },
+    }),
+  );
+}
+
+export function useAddReviewNote(caseId: string) {
+  return useReviewCommand(caseId, (v: { discrepancyId: string; kind: NoteKind; note: string }) =>
+    apiFetch<DiscrepancyReview>(`/cases/${caseId}/discrepancies/${v.discrepancyId}/notes`, {
+      method: 'POST',
+      body: { kind: v.kind, note: v.note },
     }),
   );
 }

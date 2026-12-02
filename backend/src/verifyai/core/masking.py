@@ -40,6 +40,12 @@ _PAN = re.compile(r"\b[A-Z]{5}\d{4}[A-Z]\b")
 _PHONE = re.compile(r"(?<![\w])(\+\d{1,3}[ -]?)?(\d[ -]?){6}(\d{4})(?![\w])")
 _EMAIL = re.compile(r"\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b")
 
+# Integration secrets (defence in depth: they are never passed to a logger on purpose).
+# Zoho OAuth access/refresh tokens look like "1000.<hex>.<hex>".
+_ZOHO_TOKEN = re.compile(r"\b1000\.[A-Za-z0-9]{2,}\.[A-Za-z0-9.]{8,}")
+_AUTH_VALUE = re.compile(r"(?i)\b(Zoho-oauthtoken|Bearer)\s+[^\s,;\"']+")
+_WEBHOOK_SECRET = re.compile(r"\bzwh_[A-Za-z0-9_-]{16,}")
+
 
 def mask_identifier(value: str, visible: int = 4) -> str:
     """Mask all but the last ``visible`` characters, e.g. a UAN -> ``XXXXXXXX1234``."""
@@ -63,8 +69,16 @@ def mask_identifiers(text: str) -> str:
     return _PAN.sub(lambda m: "XXXXX" + m.group(0)[5:9] + "X", text)
 
 
+def mask_secrets(text: str) -> str:
+    """Redact Zoho OAuth tokens, Authorization header values and webhook secrets."""
+    text = _AUTH_VALUE.sub(lambda m: f"{m.group(1)} {REDACTED}", text)
+    text = _ZOHO_TOKEN.sub(REDACTED, text)
+    return _WEBHOOK_SECRET.sub(REDACTED, text)
+
+
 def mask_text(text: str) -> str:
-    """Mask identifier-like substrings in free text."""
+    """Mask identifier-like substrings and secrets in free text."""
+    text = mask_secrets(text)
     text = _TWELVE_DIGIT_ID.sub(lambda m: "XXXXXXXX" + m.group(3), text)
     text = _PAN.sub(lambda m: "XXXXX" + m.group(0)[5:9] + "X", text)
     text = _PHONE.sub(lambda m: "XXXXXX" + m.group(3), text)

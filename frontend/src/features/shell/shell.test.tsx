@@ -25,6 +25,7 @@ const ALL_NAV = [
   'Discrepancies',
   'Reference Templates',
   'Users and Roles',
+  'Integrations',
   'Audit Trail',
 ];
 
@@ -48,7 +49,7 @@ describe('Navigation by role', () => {
       ME_ANALYST,
       ['Dashboard', 'Candidates', 'BGV Cases', 'Human Review', 'Reports', 'AI Assistant', 'Documents', 'Discrepancies', 'Reference Templates'],
     ],
-    ['AUDITOR', ME_AUDITOR, ['Dashboard', 'BGV Cases', 'Reports', 'Documents', 'Discrepancies', 'Reference Templates', 'Audit Trail']],
+    ['AUDITOR', ME_AUDITOR, ['Dashboard', 'BGV Cases', 'Reports', 'Documents', 'Discrepancies', 'Reference Templates', 'Integrations', 'Audit Trail']],
   ])('%s sees only permitted items', async (_role, me, expected) => {
     signedInAs(me);
     renderWithProviders(<AppRoutes />, { route: '/' });

@@ -113,6 +113,56 @@ class Settings(BaseSettings):
     assistant_max_questions: int = Field(default=30, ge=1, le=1000)
     assistant_window_seconds: int = Field(default=300, ge=10)
 
+    # Zoho People integration (OAuth 2.0). Optional: the integration stays "Not configured"
+    # until the client id, secret and redirect URI are set. Both ZOHO_* and VERIFYAI_ZOHO_*
+    # names are accepted. Secrets are never logged or returned by the API.
+    zoho_client_id: str | None = Field(
+        default=None, validation_alias=AliasChoices("ZOHO_CLIENT_ID", "VERIFYAI_ZOHO_CLIENT_ID")
+    )
+    zoho_client_secret: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ZOHO_CLIENT_SECRET", "VERIFYAI_ZOHO_CLIENT_SECRET"),
+    )
+    # Must exactly match the redirect URI registered in the Zoho API Console. It points to the
+    # VerifyAI web app page /integrations/zoho/callback (not the API), e.g.
+    # http://127.0.0.1:5193/integrations/zoho/callback.
+    zoho_redirect_uri: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ZOHO_REDIRECT_URI", "VERIFYAI_ZOHO_REDIRECT_URI"),
+    )
+    # Optional pre-issued refresh token (e.g. from a Zoho "Self Client"). An administrator can
+    # connect with it instead of the browser consent flow; it is read from the environment on
+    # every use and never copied into the database.
+    zoho_refresh_token: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices("ZOHO_REFRESH_TOKEN", "VERIFYAI_ZOHO_REFRESH_TOKEN"),
+    )
+    # Zoho People API host for the account's data centre (people.zoho.com, people.zoho.in, ...).
+    zoho_api_base_url: str = Field(
+        default="https://people.zoho.com",
+        validation_alias=AliasChoices("ZOHO_API_BASE_URL", "VERIFYAI_ZOHO_API_BASE_URL"),
+    )
+    # Zoho Accounts (OAuth) server for the data centre (accounts.zoho.com, accounts.zoho.in, ...).
+    zoho_accounts_url: str = Field(
+        default="https://accounts.zoho.com",
+        validation_alias=AliasChoices("ZOHO_ACCOUNTS_URL", "VERIFYAI_ZOHO_ACCOUNTS_URL"),
+    )
+    # Least privilege: reading employee records. Sending the BGV status back to Zoho (status
+    # sync) also needs ZOHOPEOPLE.forms.UPDATE and a reconnect, e.g.
+    # ZOHO_SCOPES="ZOHOPEOPLE.forms.READ,ZOHOPEOPLE.forms.UPDATE".
+    zoho_scopes: str = Field(
+        default="ZOHOPEOPLE.forms.READ",
+        validation_alias=AliasChoices("ZOHO_SCOPES", "VERIFYAI_ZOHO_SCOPES"),
+    )
+    zoho_timeout_seconds: float = Field(default=20, gt=0, le=120)
+    # Employee previews per user per window (Zoho allows 400 API calls per minute in total).
+    zoho_preview_max_requests: int = Field(default=60, ge=1, le=1000)
+    zoho_preview_window_seconds: int = Field(default=300, ge=10)
+    # Zoho webhooks (public endpoint): requests per source IP per window, and the largest body.
+    zoho_webhook_max_requests: int = Field(default=120, ge=1, le=10000)
+    zoho_webhook_window_seconds: int = Field(default=60, ge=10)
+    zoho_webhook_max_body_bytes: int = Field(default=16384, ge=1024, le=262144)
+
     @model_validator(mode="after")
     def _production_guards(self) -> Settings:
         if self.environment != "production":

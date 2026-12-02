@@ -20,11 +20,14 @@ from verifyai.modules.candidates.schemas import (
     CandidateListItem,
     CandidateOut,
     CandidatePage,
+    ExternalLinkOut,
 )
 from verifyai.modules.cases.codes import next_code
+from verifyai.modules.cases.domain import CLOSED, CaseStatus
 from verifyai.modules.cases.models import BgvCase, Candidate
 from verifyai.modules.identity.permissions import Permission
 from verifyai.modules.identity.service import Principal
+from verifyai.modules.integrations.models import ExternalCandidateMapping, Provider
 
 CANDIDATE_PREFIX = "CAND-"
 
@@ -89,7 +92,19 @@ def list_candidates(db: Session, limit: int, cursor: str | None, q: str | None) 
     )
     case_count = select(func.count()).where(BgvCase.candidate_id == Candidate.id).scalar_subquery()
     stmt = (
-        select(Candidate, case_count.label("case_count"), latest_status.label("latest"))
+        select(
+            Candidate,
+            case_count.label("case_count"),
+            latest_status.label("latest"),
+            ExternalCandidateMapping,
+        )
+        .outerjoin(
+            ExternalCandidateMapping,
+            and_(
+                ExternalCandidateMapping.candidate_id == Candidate.id,
+                ExternalCandidateMapping.provider == Provider.ZOHO_PEOPLE.value,
+            ),
+        )
         .order_by(Candidate.created_at.desc(), Candidate.id.desc())
         .limit(limit + 1)
     )
@@ -129,10 +144,21 @@ def list_candidates(db: Session, limit: int, cursor: str | None, q: str | None) 
             case_count=count,
             latest_case_status=latest,
             created_at=c.created_at,
+            zoho=_link_out(link) if link is not None else None,
         )
-        for c, count, latest in rows
+        for c, count, latest, link in rows
     ]
     return CandidatePage(items=items, next_cursor=next_cursor)
+
+
+def _link_out(x: ExternalCandidateMapping) -> ExternalLinkOut:
+    return ExternalLinkOut(
+        provider=x.provider,
+        external_employee_id=x.external_employee_id,
+        link_method=x.link_method,
+        last_result=x.last_result,
+        last_synced_at=x.last_synced_at,
+    )
 
 
 def get_candidate(
@@ -162,6 +188,19 @@ def get_candidate(
     )
     return CandidateDetail(
         **CandidateOut.model_validate(candidate, from_attributes=True).model_dump(),
-        cases=[CandidateCaseSummary.model_validate(c, from_attributes=True) for c in cases],
+        cases=[
+            CandidateCaseSummary.model_validate(c, from_attributes=True).model_copy(
+                update={"open": CaseStatus(c.status) not in CLOSED}
+            )
+            for c in cases
+        ],
         can_manage=Permission.CASES_MANAGE in actor.permissions,
+        external_links=[
+            _link_out(x)
+            for x in db.execute(
+                select(ExternalCandidateMapping).where(
+                    ExternalCandidateMapping.candidate_id == candidate.id
+                )
+            ).scalars()
+        ],
     )
