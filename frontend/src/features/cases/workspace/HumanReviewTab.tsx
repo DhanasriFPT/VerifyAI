@@ -1,6 +1,7 @@
 import { ArrowRight, CheckCircle2, CircleDot, Flag } from 'lucide-react';
 import { Button, EmptyState, ErrorState, Skeleton } from '../../../design-system';
 import { problemMessage } from '../../../lib/problems';
+import { AgentFindings } from '../../agents/AgentFindings';
 import { usePreliminaryReview } from '../../discrepancies/api';
 import type { CaseDetail } from '../api';
 import ClarificationsTab from './ClarificationsTab';
@@ -90,6 +91,13 @@ export default function HumanReviewTab({ c, go }: { c: CaseDetail; go: (tab: Wor
                 </Button>
               </div>
             </div>
+          </Block>
+          <Block
+            title="AI agent findings"
+            description="Each finding with its evidence. A decision here is the same decision as on the Findings tab."
+            tone="ai"
+          >
+            <AgentFindings caseId={c.id} workspace={ws} discrepancies={run.discrepancies} />
           </Block>
         </>
       )}

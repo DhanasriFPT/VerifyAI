@@ -9,7 +9,6 @@ cookie is SameSite=Strict, so it is not sent on Zoho's cross-site redirect). Tha
 from __future__ import annotations
 
 import uuid
-from collections.abc import Iterator
 from dataclasses import asdict
 from datetime import date, datetime
 from typing import Any, Literal
@@ -22,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from verifyai.core.config import Settings
 from verifyai.core.rate_limit import SlidingWindowLimiter
-from verifyai.db.session import get_db
+from verifyai.db.session import commit_before_response, get_db
 from verifyai.modules.identity.deps import client_ip, get_settings_dep, require_permission
 from verifyai.modules.identity.permissions import Permission
 from verifyai.modules.identity.service import Principal
@@ -31,18 +30,6 @@ from verifyai.modules.integrations import mapping as m
 from verifyai.modules.integrations import status_sync as ss
 from verifyai.modules.integrations import webhooks as wh
 from verifyai.modules.integrations.zoho import ZohoClient
-
-
-def commit_before_response(db: Session = Depends(get_db)) -> Iterator[None]:
-    """Commit the request's session before the response is sent.
-
-    FastAPI runs the teardown of request-scoped dependencies (get_db's commit) after the
-    response has gone out, so a caller - Zoho in particular - could be told "done" for a change
-    that is then not saved. Declared with scope="function", this teardown runs first, on the
-    same (cached) session; when the endpoint raises, nothing is committed here."""
-    yield
-    db.commit()
-
 
 COMMIT_FIRST = [Depends(commit_before_response, scope="function")]
 router = APIRouter(prefix="/integrations/zoho", tags=["integrations"], dependencies=COMMIT_FIRST)

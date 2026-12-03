@@ -139,6 +139,11 @@ export function toTimelineItem(item: ActivityItem): TimelineItem {
       const outcome = typeof d.outcome === 'string' && d.outcome in PRELIMINARY_STATUS_PRESENTATION ? PRELIMINARY_STATUS_PRESENTATION[d.outcome as PreliminaryOutcome].label : String(d.outcome);
       return { ...base, title: 'Preliminary comparison run (fixed rules)', description: `Outcome: ${outcome}${d.findings !== undefined ? ` · ${String(d.findings)} item(s) for review` : ''}` };
     }
+    case 'agent.run': {
+      const name = String(d.agent ?? '').replace(/_/g, ' ').toLowerCase();
+      const status = String(d.status ?? '').replace(/_/g, ' ').toLowerCase();
+      return { ...base, title: `AI agent ${d.trigger === 'RETRY' ? 'retried' : 'run'}: ${name}`, description: `Result: ${status} (recommendation only)` };
+    }
     case 'preliminary_review.viewed':
       return { ...base, title: 'Preliminary comparison viewed' };
     case 'explanations.generated':

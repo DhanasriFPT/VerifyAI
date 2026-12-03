@@ -14,6 +14,7 @@ from alembic import context
 from sqlalchemy import create_engine, pool
 
 from verifyai.db.base import Base
+from verifyai.modules.agents import models as _agent_models  # noqa: F401
 from verifyai.modules.assistant import models as _assistant_models  # noqa: F401
 from verifyai.modules.audit import models as _audit_models  # noqa: F401  (register tables)
 from verifyai.modules.candidate_portal import models as _portal_models  # noqa: F401

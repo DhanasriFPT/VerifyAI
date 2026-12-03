@@ -10,8 +10,10 @@ import { ExplanationBlock } from '../../discrepancies/DiscrepancyList';
 import { CODE_LABELS } from '../../discrepancies/presentation';
 import { useCaseIntelligence, type DocumentAnalysisDetail } from '../../review/api';
 import { DocumentIntelligenceCard } from '../../review/DocumentIntelligenceCard';
+import { AiAnalysisCard } from '../../agents/AiAnalysisCard';
 import type { CaseDetail } from '../api';
 import { Block, Stats, TabSkeleton } from './shared';
+import type { WorkspaceTab } from './tabs';
 
 const MISSING = new Set(['MISSING_DOCUMENT', 'MISSING_FIELD']);
 const UAN = new Set(['UAN_EMPLOYER_MISMATCH', 'UAN_PERIOD_MISMATCH']);
@@ -53,7 +55,7 @@ function DocumentModels({ caseId, documentIds }: { caseId: string; documentIds: 
 }
 
 /** Dedicated AI workspace for analysts (shown to roles with reviews:read). */
-export default function AIReviewTab({ c }: { c: CaseDetail }) {
+export default function AIReviewTab({ c, go }: { c: CaseDetail; go: (tab: WorkspaceTab) => void }) {
   const intel = useCaseIntelligence(c.id, c.submitted_at !== null);
   const q = usePreliminaryReview(c.id, c.submitted_at !== null);
   const explain = useGenerateExplanations(c.id);
@@ -84,6 +86,8 @@ export default function AIReviewTab({ c }: { c: CaseDetail }) {
         AI reads the candidate&rsquo;s documents and words explanations. Differences are found by fixed comparison rules, and
         every value and decision is reviewed by people. This is not authoritative verification.
       </Alert>
+
+      <AiAnalysisCard caseId={c.id} go={go} />
 
       <Block title="Processing summary" description="Classification, text reading (OCR) and field extraction across the case documents." tone="ai">
         <Stats

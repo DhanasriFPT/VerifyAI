@@ -10,7 +10,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterator
 
-from fastapi import Request
+from fastapi import Depends, Request
 from sqlalchemy import Connection, Engine, create_engine, event, text
 from sqlalchemy.orm import Session, SessionTransaction, sessionmaker
 
@@ -64,3 +64,14 @@ def get_db(request: Request) -> Iterator[Session]:
         raise
     finally:
         session.close()
+
+
+def commit_before_response(db: Session = Depends(get_db)) -> Iterator[None]:
+    """Commit the request's session before the response is sent.
+
+    FastAPI runs the teardown of request-scoped dependencies (get_db's commit) after the
+    response has gone out, so a caller - Zoho in particular - could be told "done" for a change
+    that is then not saved. Declared with scope="function", this teardown runs first, on the
+    same (cached) session; when the endpoint raises, nothing is committed here."""
+    yield
+    db.commit()

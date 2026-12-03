@@ -474,6 +474,7 @@ _VIEW_ACTIONS = frozenset(
         AuditAction.DOCUMENT_LIST_VIEWED.value,
         AuditAction.CANDIDATE_SUBMISSION_VIEWED.value,
         AuditAction.ANALYSIS_VIEWED.value,
+        AuditAction.AGENT_ANALYSIS_VIEWED.value,
         # Internal invitation steps: in the audit log, but the timeline shows the outcome
         # (sent / send failed / accepted / rejected) instead.
         AuditAction.INVITATION_CREATED.value,

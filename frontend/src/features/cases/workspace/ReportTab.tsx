@@ -25,6 +25,7 @@ import {
   type ReportRow,
   type RowResult,
 } from '../../discrepancies/api';
+import { AI_REVIEW_NOTICE, AiAnalysisReport } from '../../discrepancies/AiAnalysisReport';
 import { ApproveModal } from '../../discrepancies/PreliminaryReportPage';
 import { CODE_LABELS, REVIEW_STATE } from '../../discrepancies/presentation';
 import { ClarificationModal } from '../../discrepancies/ReviewModals';
@@ -66,6 +67,7 @@ function ReportBody({ content: c }: { content: ReportContent }) {
   const flat = (sections: ReportContent['identity_review']) => sections.flatMap((s) => s.rows);
   return (
     <>
+      {c.ai_analysis && <AiAnalysisReport analysis={c.ai_analysis} />}
       <section aria-label="Summary by verification area" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <AreaCard title="Identity" outcome={areaResult(flat(c.identity_review))} />
         <AreaCard title="Employment" outcome={areaResult(flat(c.employment_review))} />
@@ -295,7 +297,8 @@ export default function ReportTab({ c, go }: { c: CaseDetail; go: (tab: Workspac
       )}
 
       <Alert tone="ai" title="Report disclaimer">
-        {REPORT_DISCLAIMER}
+        <p>{AI_REVIEW_NOTICE}</p>
+        <p>{REPORT_DISCLAIMER}</p>
       </Alert>
 
       {dialog === 'approve' && report && <ApproveModal caseId={c.id} report={report} onClose={() => setDialog(null)} />}

@@ -9,7 +9,7 @@ const ANALYST_B = 'analyst@demo-b.example.com';
 async function signIn(page: Page, email: string, password = PASSWORD) {
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel(/^Password/).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
 }
 
@@ -39,7 +39,7 @@ test.describe('Authentication', () => {
     await expect(page.getByLabel('Email')).toBeFocused();
     await page.keyboard.type(DEMO.hrA);
     await page.keyboard.press('Tab');
-    await expect(page.getByLabel('Password')).toBeFocused();
+    await expect(page.getByLabel(/^Password/)).toBeFocused();
     await page.keyboard.type(PASSWORD);
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible();

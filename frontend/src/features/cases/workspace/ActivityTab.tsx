@@ -2,6 +2,8 @@ import { ArrowDownUp } from 'lucide-react';
 import { useState } from 'react';
 import { Button, EmptyState, ErrorState, Timeline } from '../../../design-system';
 import { problemMessage } from '../../../lib/problems';
+import { AgentHistory } from '../../agents/AgentHistory';
+import { hasPermission, useMe } from '../../auth/useAuth';
 import { ROLE_LABELS, type RoleCode } from '../../auth/types';
 import { useCaseActivity, type ActivityItem, type CaseDetail } from '../api';
 import { toTimelineItem } from '../presentation';
@@ -27,6 +29,7 @@ function withRole(a: ActivityItem) {
 /** Audit-style case timeline (loaded only when this tab is opened). */
 export default function ActivityTab({ c }: { c: CaseDetail }) {
   const q = useCaseActivity(c.id);
+  const { data: me } = useMe();
   const [filter, setFilter] = useState<ActorFilter>('all');
   const [newestFirst, setNewestFirst] = useState(false);
 
@@ -38,7 +41,7 @@ export default function ActivityTab({ c }: { c: CaseDetail }) {
   const ordered = newestFirst ? q.data : [...q.data].reverse();
   const items = ordered.filter(test).map(withRole);
 
-  return (
+  const activity = (
     <Block
       title="Activity"
       description="Recorded in the tamper-evident audit log."
@@ -59,5 +62,14 @@ export default function ActivityTab({ c }: { c: CaseDetail }) {
       </div>
       {items.length === 0 ? <EmptyState title="No activity for this filter" /> : <Timeline label="Case activity" items={items} />}
     </Block>
+  );
+  if (!hasPermission(me, 'discrepancies:read')) return activity;
+  return (
+    <div className="flex flex-col gap-4">
+      {activity}
+      <Block title="AI agent history" description="Every agent run, and what people decided about its findings. Records cannot be changed.">
+        <AgentHistory caseId={c.id} />
+      </Block>
+    </div>
   );
 }

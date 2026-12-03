@@ -37,6 +37,7 @@ from verifyai.core.errors import (
 )
 from verifyai.core.notifications import Notifier, OutboundMessage
 from verifyai.core.security import new_token, token_digest
+from verifyai.modules.agents.history import agent_links, decision_links
 from verifyai.modules.audit import service as audit
 from verifyai.modules.audit.service import ActorType, AuditAction, AuditEvent, AuditOutcome
 from verifyai.modules.candidate_portal.auth import (
@@ -326,7 +327,7 @@ def add_note(
         db,
         _event(actor, action, case.id, ip,
                {"discrepancy_id": str(d.id), "code": d.code, "note_id": str(row.id),
-                "note_length": len(note)},
+                "note_length": len(note), **agent_links(db, [d.id])},
                entity_type="discrepancy", entity_id=d.id),
     )  # fmt: skip
     return _workspace_items(db, actor, case, run, [d])[0]
@@ -391,7 +392,8 @@ def resolve(
                 "finding_decision": finding_decision(body.resolution).value,
                 "version_no": row.version_no,
                 "previous": previous.resolution if previous else None,
-                "cleared_escalation": escalated},
+                "cleared_escalation": escalated,
+                **decision_links(db, d.id, finding_decision(body.resolution))},
                entity_type="discrepancy", entity_id=d.id),
     )  # fmt: skip
     return _workspace_items(db, actor, case, run, [d])[0]
@@ -640,7 +642,8 @@ def request_clarification(
                {"request_id": str(req.id), "discrepancies": len(wanted),
                 "codes": sorted({current[i].code for i in wanted}),
                 "invitation_id": str(invitation.id),
-                "expires_at": invitation.expires_at.isoformat()},
+                "expires_at": invitation.expires_at.isoformat(),
+                **agent_links(db, wanted)},
                entity_type="clarification_request", entity_id=req.id),
     )  # fmt: skip
     link = f"{settings.public_app_url.rstrip('/')}/candidate/invitation/{token}"

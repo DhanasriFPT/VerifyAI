@@ -306,6 +306,60 @@ export interface ReportItem {
   evidence_refs: string[];
 }
 
+interface AgentReportValues {
+  subject: string | null;
+  sources: Array<{ source: string; value: string | null }>;
+}
+
+export interface AgentReportCheck {
+  check: string;
+  status: string;
+  explanation: string | null;
+  values: AgentReportValues;
+}
+
+export interface AgentReportFinding {
+  finding: string;
+  classification: string;
+  explanation: string;
+  confidence: number | null;
+  values: AgentReportValues;
+}
+
+interface AgentReportArea {
+  status: string | null;
+  summary: string;
+  checks: AgentReportCheck[];
+}
+
+export interface ReportAiAnalysis {
+  available: boolean;
+  analysis_no: number;
+  analysed_at: string;
+  current: boolean;
+  summary: string;
+  human_review: {
+    status: 'AWAITING_DECISIONS' | 'DECISIONS_RECORDED';
+    findings: number;
+    awaiting: number;
+    follow_up: number;
+    resolved: number;
+  };
+  sections: {
+    title: string;
+    notice: string;
+    documents_reviewed: Array<{ document: string; readable: boolean; warnings: number }>;
+    checks_performed: Array<{ agent: string; status: string | null; summary: string }>;
+    identity_consistency: AgentReportArea;
+    education_consistency: AgentReportArea;
+    employment_consistency: AgentReportArea;
+    discrepancies: AgentReportFinding[];
+    missing_evidence: AgentReportFinding[];
+    review_priority: { priority: string; reasons: string[]; note: string } | null;
+    ai_explanation: string;
+  } | null;
+}
+
 export interface ReportContent {
   title: string;
   disclaimer: string;
@@ -355,6 +409,8 @@ export interface ReportContent {
   }>;
   counts: { discrepancies: number; open: number; follow_up: number; resolved: number };
   ai_disclosure: string;
+  /** Present only when the AI agents were run for the case. */
+  ai_analysis?: ReportAiAnalysis;
 }
 
 export function useReport(caseId: string | undefined, enabled = true) {

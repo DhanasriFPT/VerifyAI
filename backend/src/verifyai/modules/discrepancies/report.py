@@ -32,6 +32,7 @@ from verifyai.core.errors import (
     UnprocessableError,
 )
 from verifyai.core.masking import mask_identifiers
+from verifyai.modules.agents.report_section import ai_analysis
 from verifyai.modules.audit import service as audit
 from verifyai.modules.audit.service import AuditAction
 from verifyai.modules.candidate_portal.models import ConsentRecord
@@ -303,7 +304,7 @@ def build_content(db: Session, case: BgvCase, run: ComparisonRun) -> dict[str, A
             "attachments": [doc_refs.get(str(a.document_id)) for a in c.attachments],
         })  # fmt: skip
 
-    return {
+    content: dict[str, Any] = {
         "title": REPORT_TITLE,
         "disclaimer": REPORT_DISCLAIMER,
         "outcome": outcome.value,
@@ -355,6 +356,13 @@ def build_content(db: Session, case: BgvCase, run: ComparisonRun) -> dict[str, A
             "policy. All decisions in this report were made by people."
         ),
     }  # fmt: skip
+    # Added only when the AI agents were run, so other reports stay exactly as they were.
+    analysis = ai_analysis(
+        db, case, total=len(all_items), open_count=open_count, follow_up=follow_up
+    )
+    if analysis is not None:
+        content["ai_analysis"] = analysis
+    return content
 
 
 # --- commands and queries ------------------------------------------------------------------------

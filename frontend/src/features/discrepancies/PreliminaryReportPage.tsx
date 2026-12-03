@@ -21,6 +21,7 @@ import { formatDateTime } from '../../lib/format';
 import { linkClass } from '../../lib/linkStyles';
 import { problemMessage } from '../../lib/problems';
 import { useApproveReport, useGenerateReport, useReport, type Report, type ReportItem, type ReportRow, type ReportSection } from './api';
+import { AI_REVIEW_NOTICE, AiAnalysisReport } from './AiAnalysisReport';
 import { CODE_LABELS, IMPACT, REVIEW_STATE, ROW_RESULT } from './presentation';
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -224,7 +225,8 @@ export function PreliminaryReportPage() {
 
       <div className="flex flex-col gap-4">
         <Alert tone="ai" title="Preliminary review only">
-          {c.disclaimer}
+          <p>{AI_REVIEW_NOTICE}</p>
+          <p>{c.disclaimer}</p>
         </Alert>
         {!approved && (
           <Alert tone="warning" title="Draft - not approved">
@@ -254,6 +256,8 @@ export function PreliminaryReportPage() {
             </p>
           </div>
         </Card>
+
+        {c.ai_analysis && <AiAnalysisReport analysis={c.ai_analysis} />}
 
         <Section id="r-candidate" title="Candidate">
           <DetailList

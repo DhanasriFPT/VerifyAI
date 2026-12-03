@@ -18,6 +18,8 @@ from verifyai.core.middleware import RequestContextMiddleware
 from verifyai.core.notifications import build_notifier
 from verifyai.core.rate_limit import SlidingWindowLimiter
 from verifyai.db.session import build_engine, build_sessionmaker
+from verifyai.modules.agents.registry import build_registry
+from verifyai.modules.agents.router import router as agents_router
 from verifyai.modules.assistant.answering import (
     register_mock_handlers as register_assistant_handlers,
 )
@@ -98,6 +100,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         register_explanation_handlers(provider)  # deterministic discrepancy explanations
         register_assistant_handlers(provider)  # deterministic grounded case answers
     app.state.ai_gateway = AIGateway(provider)
+    app.state.agent_registry = build_registry()
     app.state.document_analyzer = DocumentAnalyzer(
         app.state.ai_gateway,
         CompositeOcrEngine(image=build_image_ocr(settings.image_ocr, settings.tesseract_path)),
@@ -136,7 +139,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         dashboard_router, candidates_router, cases_router, documents_router,
         intelligence_router, discrepancies_router, review_router, reports_router,
         screening_router, templates_router, worklists_router, assistant_router, users_router,
-        audit_router, integrations_router,
+        audit_router, integrations_router, agents_router,
     ):  # fmt: skip
         protected.include_router(r)
     api.include_router(protected)

@@ -135,6 +135,9 @@ class AuditAction(StrEnum):
     EXTRACTION_REVIEW_COMPLETED = "extraction_review.completed"
     COMPARISON_COMPLETED = "comparison.completed"
     PRELIMINARY_REVIEW_VIEWED = "preliminary_review.viewed"
+    # AI agents (recommendations only): agent, version, status, counts and references.
+    AGENT_ANALYSIS_VIEWED = "agent.analysis_viewed"
+    AGENT_RUN = "agent.run"
     # Human review and preliminary report
     EXPLANATIONS_GENERATED = "explanations.generated"
     DISCREPANCY_RESOLVED = "discrepancy.resolved"

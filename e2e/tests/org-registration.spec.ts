@@ -67,7 +67,7 @@ test.describe('Organization registration and staff access', () => {
 
     // 4. Sign in: HR sees candidates and cases, but not Administration.
     await hr.getByLabel('Email').fill(hrEmail);
-    await hr.getByLabel('Password').fill(PASSWORD);
+    await hr.getByLabel(/^Password/).fill(PASSWORD);
     await hr.getByRole('button', { name: 'Sign in' }).click();
     await expect(hr.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible();
     await expect(mainNav(hr).getByRole('link', { name: 'BGV Cases' })).toBeVisible();
@@ -118,7 +118,7 @@ test.describe('Organization registration and staff access', () => {
     await anon.getByRole('button', { name: 'Change password' }).click();
     await expect(anon.getByText('Your password has been changed. Sign in with the new password.')).toBeVisible();
     await anon.getByLabel('Email').fill(email);
-    await anon.getByLabel('Password').fill(NEW);
+    await anon.getByLabel(/^Password/).fill(NEW);
     await anon.getByRole('button', { name: 'Sign in' }).click();
     await expect(anon.getByRole('heading', { name: 'Dashboard', level: 1 })).toBeVisible();
   });
