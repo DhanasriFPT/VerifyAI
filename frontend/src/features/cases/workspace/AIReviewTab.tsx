@@ -84,7 +84,7 @@ export default function AIReviewTab({ c, go }: { c: CaseDetail; go: (tab: Worksp
     <div className="flex flex-col gap-4">
       <Alert tone="ai" title="AI ASSISTED · PRELIMINARY REVIEW">
         AI reads the candidate&rsquo;s documents and words explanations. Differences are found by fixed comparison rules, and
-        every value and decision is reviewed by people. This is not authoritative verification.
+        people make every decision. This is not authoritative verification.
       </Alert>
 
       <AiAnalysisCard caseId={c.id} go={go} />
@@ -103,7 +103,7 @@ export default function AIReviewTab({ c, go }: { c: CaseDetail; go: (tab: Worksp
 
       <DocumentIntelligenceCard caseId={c.id} enabled />
 
-      <Block title="Findings" description="Detected by the fixed comparison rules from human-reviewed values (not decided by AI).">
+      <Block title="Findings" description="Detected by the fixed comparison rules from the extracted values (not decided by AI).">
         {!run ? (
           <p className="text-body text-ink-secondary">The comparison has not run yet.</p>
         ) : (

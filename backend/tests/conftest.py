@@ -86,6 +86,9 @@ def app_engine(test_db_urls: tuple[str, str], migrated: None) -> Iterator[Engine
 def settings(test_db_urls: tuple[str, str], migrated: None, tmp_path: Path) -> Settings:
     return Settings(
         environment="test",
+        # Most tests start the agents themselves; test_automatic_analysis switches this on.
+        auto_ai_analysis=False,
+        auto_draft_report=False,
         database_url=test_db_urls[0],
         migration_database_url=test_db_urls[1],
         cookie_secure=False,

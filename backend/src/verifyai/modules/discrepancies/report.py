@@ -34,7 +34,12 @@ from verifyai.core.errors import (
 from verifyai.core.masking import mask_identifiers
 from verifyai.modules.agents.report_section import ai_analysis
 from verifyai.modules.audit import service as audit
-from verifyai.modules.audit.service import AuditAction
+from verifyai.modules.audit.service import (
+    ActorType,
+    AuditAction,
+    AuditEvent,
+    AuditOutcome,
+)
 from verifyai.modules.candidate_portal.models import ConsentRecord
 from verifyai.modules.cases.domain import (
     EVIDENCE_CATALOGUE,
@@ -44,6 +49,7 @@ from verifyai.modules.cases.domain import (
 )
 from verifyai.modules.cases.models import BgvCase, Candidate
 from verifyai.modules.discrepancies import review as rv
+from verifyai.modules.discrepancies.evidence import unchecked_fields
 from verifyai.modules.discrepancies.models import ComparisonRun, Discrepancy
 from verifyai.modules.discrepancies.review_domain import (
     FOLLOW_UP,
@@ -66,7 +72,7 @@ from verifyai.modules.documents.models import CandidateDocument, DocumentVersion
 from verifyai.modules.identity.models import User
 from verifyai.modules.identity.permissions import Permission
 from verifyai.modules.identity.service import Principal
-from verifyai.modules.intelligence.domain import FIELD_SPECS
+from verifyai.modules.intelligence.domain import FIELD_SPECS, ReviewStatus
 from verifyai.modules.intelligence.models import DocumentAnalysis, ExtractedField
 from verifyai.modules.intelligence.service import _case, can_review
 
@@ -75,6 +81,10 @@ APPROVAL_STATEMENT = (
     "I have reviewed this preliminary report and the evidence it references. It is based on "
     "candidate-provided information and submitted evidence, is not authoritative background "
     "verification and is not a hiring decision."
+)
+AUTOMATIC_NOTICE = (
+    "The document values were accepted automatically and not individually checked by a person. A "
+    "document can be misread: compare every difference with the original document."
 )
 MISSING_CODES = ("MISSING_DOCUMENT", "MISSING_FIELD")
 UAN_CODES = ("UAN_EMPLOYER_MISMATCH", "UAN_PERIOD_MISMATCH")
@@ -196,6 +206,22 @@ class _Evidence:
                 "review_status": e.get("review_status"),
             })  # fmt: skip
         return self._keys[key]
+
+
+def _automatic_review(
+    db: Session, case_id: uuid.UUID, doc_refs: dict[str, str]
+) -> dict[str, Any] | None:
+    """Values the system accepted or left out and no person checked (None: there are none)."""
+    fields = unchecked_fields(db, case_id)
+    if not fields:
+        return None
+    unclear = []
+    for f in fields:
+        if f.review_status == ReviewStatus.AUTO_EXCLUDED.value:
+            spec = FIELD_SPECS.get(f.field_name)
+            unclear.append({"document_ref": doc_refs.get(str(f.document_id)),
+                            "field": spec.label if spec else f.field_name})  # fmt: skip
+    return {"notice": AUTOMATIC_NOTICE, "accepted": len(fields) - len(unclear), "unclear": unclear}
 
 
 def _section_rows(section: dict[str, Any]) -> list[dict[str, Any]]:
@@ -356,6 +382,14 @@ def build_content(db: Session, case: BgvCase, run: ComparisonRun) -> dict[str, A
             "policy. All decisions in this report were made by people."
         ),
     }  # fmt: skip
+    automatic = _automatic_review(db, case.id, doc_refs)
+    if automatic is not None:
+        content["automatic_review"] = automatic
+        content["ai_disclosure"] = content["ai_disclosure"].replace(
+            "All decisions in this report were made by people.",
+            "The document values were accepted automatically. Decisions on findings are made by "
+            "people.",
+        )
     # Added only when the AI agents were run, so other reports stay exactly as they were.
     analysis = ai_analysis(
         db, case, total=len(all_items), open_count=open_count, follow_up=follow_up
@@ -403,7 +437,7 @@ def _report_out(db: Session, actor: Principal, case: BgvCase, rep: PreliminaryRe
         is_latest=is_latest, is_current=is_current,
         can_approve=(
             approval is None and is_latest and is_current and open_count == 0
-            and can_review(actor, case) and case.status == CaseStatus.ANALYST_REVIEW.value
+            and can_review(actor, case) and CaseStatus(case.status) in rv.ACTIVE_REVIEW
         ),
         case_status=CaseStatus(case.status),
     )  # fmt: skip
@@ -438,6 +472,18 @@ def generate(db: Session, actor: Principal, case_id: uuid.UUID, ip: str | None) 
     if run is None:
         raise InvalidStateError("Run the comparison first.")
     rv.ensure_analyst_review(db, actor, case, ip)
+    _store(db, actor, case, run, ip)
+    return view(db, actor, case.id, ip)
+
+
+def draft(db: Session, case: BgvCase, run: ComparisonRun) -> None:
+    """A draft written by the system. It stays a draft until a person approves it."""
+    _store(db, None, case, run, None)
+
+
+def _store(
+    db: Session, actor: Principal | None, case: BgvCase, run: ComparisonRun, ip: str | None
+) -> None:
     content = build_content(db, case, run)
     version_no = (
         db.execute(
@@ -450,19 +496,24 @@ def generate(db: Session, actor: Principal, case_id: uuid.UUID, ip: str | None) 
     rep = PreliminaryReport(
         organization_id=case.organization_id, case_id=case.id, run_id=run.id,
         version_no=version_no, outcome=content["outcome"], content=content,
-        content_sha256=_digest(content), generated_by=actor.user_id,
+        content_sha256=_digest(content),
+        generated_by=actor.user_id if actor else None,
     )  # fmt: skip
     db.add(rep)
     db.flush()
     audit.record(
         db,
-        rv._event(actor, AuditAction.REPORT_GENERATED, case.id, ip,
-                  {"report_id": str(rep.id), "version_no": version_no, "outcome": rep.outcome,
-                   "run_id": str(run.id), "content_sha256": rep.content_sha256,
-                   "open": content["counts"]["open"]},
-                  entity_type="preliminary_report", entity_id=rep.id),
+        AuditEvent(
+            action=AuditAction.REPORT_GENERATED, outcome=AuditOutcome.SUCCESS,
+            organization_id=case.organization_id,
+            actor_type=ActorType.USER if actor else ActorType.SYSTEM,
+            actor_id=actor.user_id if actor else None, entity_type="preliminary_report",
+            entity_id=str(rep.id), case_id=case.id, ip_address=ip,
+            details={"report_id": str(rep.id), "version_no": version_no, "outcome": rep.outcome,
+                     "run_id": str(run.id), "content_sha256": rep.content_sha256,
+                     "open": content["counts"]["open"]},
+        ),
     )  # fmt: skip
-    return view(db, actor, case.id, ip)
 
 
 def approve(
@@ -471,7 +522,8 @@ def approve(
 ) -> ReportView:  # fmt: skip
     case = _case(db, case_id, lock=True)
     rv.require_actor(db, actor, case, ip, "approve_report")
-    if case.status != CaseStatus.ANALYST_REVIEW.value:
+    # A report drafted by the system can be approved without any earlier human action.
+    if CaseStatus(case.status) not in rv.ACTIVE_REVIEW:
         raise InvalidStateError("A report can only be approved during analyst review.")
     rep = db.get(PreliminaryReport, report_id)
     latest = _latest(db, case.id)
@@ -502,6 +554,7 @@ def approve(
             statement=APPROVAL_STATEMENT, approved_by=actor.user_id,
         )
     )  # fmt: skip
+    rv.ensure_analyst_review(db, actor, case, ip)
     previous = case.preliminary_outcome
     case.preliminary_outcome = rep.outcome
     db.flush()

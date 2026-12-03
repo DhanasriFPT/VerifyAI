@@ -91,6 +91,8 @@ def _doc_label(t: str) -> str:
 _REVIEW_WORDS = {
     ReviewStatus.APPROVED.value: "approved by analyst",
     ReviewStatus.EDITED.value: "corrected by analyst",
+    ReviewStatus.AUTO_ACCEPTED.value: "accepted automatically, not checked by a person",
+    ReviewStatus.AUTO_EXCLUDED.value: "could not be read clearly",
     ReviewStatus.PENDING.value: "awaiting analyst review",
     ReviewStatus.EXTRACTION_REJECTED.value: "marked not usable by analyst",
     ReviewStatus.UNAVAILABLE.value: "marked not in the document by analyst",
@@ -157,7 +159,11 @@ def build_chunks(db: Session, case: BgvCase) -> list[Chunk]:
             status = f.review_status
             if status == ReviewStatus.EDITED.value:
                 value = f.reviewed_value
-            elif status in (ReviewStatus.APPROVED.value, ReviewStatus.PENDING.value):
+            elif status in (
+                ReviewStatus.APPROVED.value,
+                ReviewStatus.AUTO_ACCEPTED.value,
+                ReviewStatus.PENDING.value,
+            ):
                 value = f.value
             else:
                 value = None

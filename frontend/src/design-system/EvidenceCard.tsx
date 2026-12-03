@@ -5,7 +5,7 @@ import { StatusBadge } from './StatusBadge';
 import { confidenceLabel } from './confidence';
 import type { StatusTone } from './outcomes';
 
-export type FieldReviewStatus = 'PENDING' | 'APPROVED' | 'EDITED' | 'EXTRACTION_REJECTED' | 'UNAVAILABLE';
+export type FieldReviewStatus = 'PENDING' | 'APPROVED' | 'EDITED' | 'EXTRACTION_REJECTED' | 'UNAVAILABLE' | 'AUTO_ACCEPTED' | 'AUTO_EXCLUDED';
 
 const REVIEW: Record<FieldReviewStatus, { label: string; tone: StatusTone }> = {
   PENDING: { label: 'Awaiting human review', tone: 'neutral' },
@@ -13,6 +13,8 @@ const REVIEW: Record<FieldReviewStatus, { label: string; tone: StatusTone }> = {
   EDITED: { label: 'Corrected by analyst', tone: 'review' },
   EXTRACTION_REJECTED: { label: 'Extraction rejected', tone: 'error' },
   UNAVAILABLE: { label: 'Not in document', tone: 'incomplete' },
+  AUTO_ACCEPTED: { label: 'Accepted automatically', tone: 'neutral' },
+  AUTO_EXCLUDED: { label: 'Could not be read clearly', tone: 'incomplete' },
 };
 
 /**

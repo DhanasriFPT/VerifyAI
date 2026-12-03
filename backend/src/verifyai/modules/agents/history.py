@@ -43,7 +43,8 @@ class RunRecord(BaseModel):
     analysis_no: int
     agent: AgentType
     name: str
-    operation: str  # RUN or RETRY
+    operation: str  # RUN, RETRY or AUTO
+    provisional: bool
     status: AgentStatus
     output: str  # the agent's summary
     findings: dict[str, int]
@@ -151,7 +152,7 @@ def history(db: Session, case_id: uuid.UUID) -> AgentHistory:
         ).scalars()
     )
     people = (
-        {r.triggered_by for r in runs}
+        {r.triggered_by for r in runs if r.triggered_by}
         | {d.resolved_by for d in decisions}
         | {n.created_by for n in notes}
     )
@@ -196,9 +197,11 @@ def history(db: Session, case_id: uuid.UUID) -> AgentHistory:
             RunRecord(
                 id=r.id, analysis_no=r.analysis_no, agent=AgentType(r.agent_type),
                 name=AGENT_NAMES[AgentType(r.agent_type)], operation=r.trigger,
+                provisional=r.provisional,
                 status=AgentStatus(r.status), output=r.summary, findings=counts[r.id],
                 agent_version=r.agent_version, model=r.model, error=r.error,
-                requested_by=names.get(r.triggered_by), started_at=r.started_at,
+                requested_by=names.get(r.triggered_by) if r.triggered_by else None,
+                started_at=r.started_at,
                 completed_at=r.completed_at, input_digest=r.input_digest,
                 evidence=[
                     EvidenceReference(document_id=doc, field_id=fld)

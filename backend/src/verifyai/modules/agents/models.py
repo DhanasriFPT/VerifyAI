@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     Float,
@@ -45,6 +46,7 @@ class AgentRun(UUIDPrimaryKey, Base):
         CheckConstraint(f"status IN ({_in(AgentStatus)})", name="status"),
         CheckConstraint(f"trigger IN ({_in(RunTrigger)})", name="trigger"),
         CheckConstraint("(status = 'ERROR') = (error IS NOT NULL)", name="error"),
+        CheckConstraint("(trigger = 'AUTO') = (triggered_by IS NULL)", name="started_by"),
         UniqueConstraint("case_id", "analysis_no", "agent_type"),
     )
 
@@ -60,9 +62,12 @@ class AgentRun(UUIDPrimaryKey, Base):
     error: Mapped[str | None] = mapped_column(String(120))
     input_digest: Mapped[str] = mapped_column(String(64), nullable=False)
     trigger: Mapped[str] = mapped_column(String(8), nullable=False)
-    triggered_by: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
+    # None: started by the system.
+    triggered_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id")
     )
+    # Early result: some values it used were not yet checked by a person.
+    provisional: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     completed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = _created()

@@ -10,7 +10,8 @@ interface RunRecord {
   id: string;
   analysis_no: number;
   name: string;
-  operation: 'RUN' | 'RETRY';
+  operation: 'RUN' | 'RETRY' | 'AUTO';
+  provisional?: boolean;
   status: AgentStatus;
   output: string;
   agent_version: string;
@@ -82,7 +83,8 @@ export function AgentHistory({ caseId }: { caseId: string }) {
                 <p className="text-body font-semibold text-ink">{r.name}</p>
                 <p className="text-body text-ink">{r.output}</p>
                 <p className="text-meta text-ink-secondary">
-                  Analysis {r.analysis_no} · {r.operation === 'RETRY' ? 'retried' : 'run'} by {r.requested_by ?? 'a staff member'} ·{' '}
+                  Analysis {r.analysis_no} · {r.operation === 'AUTO' ? 'run automatically' : `${r.operation === 'RETRY' ? 'retried' : 'run'} by ${r.requested_by ?? 'a staff member'}`} ·{' '}
+                  {r.provisional && 'early result, values not yet checked · '}
                   {formatDateTime(r.completed_at)} · {r.agent_version} · {r.model ?? 'fixed rules'} · {r.evidence.length} evidence reference(s)
                   {r.error && ` · error type ${r.error}`}
                 </p>

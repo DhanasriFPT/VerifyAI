@@ -34,6 +34,8 @@ def processing_deps(request: Request) -> ProcessingDeps:
         state.document_analyzer,
         state.document_storage,
         screening_options(state.settings),
+        state.agent_registry if state.settings.auto_ai_analysis else None,
+        state.settings.auto_draft_report,
     )
 
 
@@ -57,7 +59,12 @@ def review_field(
     case_id: uuid.UUID, field_id: uuid.UUID, body: ReviewRequest, request: Request,
     actor: Principal = Depends(_review), db: Session = Depends(get_db),
 ) -> ExtractedFieldOut:  # fmt: skip
-    return svc.review_field(db, actor, case_id, field_id, body, client_ip(request))
+    from verifyai.modules.discrepancies.automatic import refresh
+
+    out = svc.review_field(db, actor, case_id, field_id, body, client_ip(request))
+    state = request.app.state
+    refresh(db, case_id, state.agent_registry if state.settings.auto_ai_analysis else None)
+    return out
 
 
 @router.post(

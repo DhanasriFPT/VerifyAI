@@ -38,7 +38,9 @@ function statusOf(a: AgentInfo): { label: string; tone: StatusTone; detail: stri
 function Details({ a }: { a: AgentInfo }) {
   const checks = (a.run?.output.checks ?? []) as Check[];
   const documents = (a.run?.output.documents ?? []) as ReadDocument[];
-  if (checks.length === 0 && documents.length === 0) return null;
+  // Until the comparison has run, the findings are shown only here.
+  const early = a.run?.provisional ? a.run.findings : [];
+  if (checks.length === 0 && documents.length === 0 && early.length === 0) return null;
   return (
     <details className="mt-1">
       <summary className="focus-ring cursor-pointer rounded-sm text-meta text-ink-secondary">Details: {a.name}</summary>
@@ -48,6 +50,9 @@ function Details({ a }: { a: AgentInfo }) {
             {checkName(c.check)}
             <StatusBadge tone={FINDING_LABEL[c.status]?.tone ?? 'neutral'} label={FINDING_LABEL[c.status]?.label ?? checkName(c.status)} />
           </li>
+        ))}
+        {early.map((f) => (
+          <li key={f.id} className="text-meta text-ink">{f.explanation}</li>
         ))}
         {documents.map((d, i) => (
           <li key={`d${i}`} className="text-meta text-ink">
@@ -80,6 +85,7 @@ export function AiAnalysisCard({ caseId, go }: { caseId: string; go: (tab: Works
   const priorityRun = of('REVIEW_PRIORITY');
   const priority = priorityRun?.status === 'COMPLETED' ? priorityRun.output : null;
   const ran = agents.some((a) => a.run);
+  const provisional = agents.some((a) => a.run?.provisional);
   const outdated = agents.some((a) => a.run?.outdated);
   const last = agents.reduce<string | null>((m, a) => (a.run && (!m || a.run.completed_at > m) ? a.run.completed_at : m), null);
   const busy = run.isPending || retry.isPending;
@@ -106,6 +112,16 @@ export function AiAnalysisCard({ caseId, go }: { caseId: string; go: (tab: Works
         </div>
         {error && <Alert tone="error">{problemMessage(error)}</Alert>}
         {outdated && <Alert tone="warning">The case information changed after the last analysis. Run it again to update the results.</Alert>}
+        {q.data.values_unchecked && !provisional && (
+          <Alert tone="warning">
+            Values were accepted automatically and not checked by a person. A scan can be misread: compare every difference with the original document.
+          </Alert>
+        )}
+        {provisional && (
+          <Alert tone="warning">
+            Early results: values not yet checked by a person. A scan can be misread. The agents run again by themselves after the values are checked.
+          </Alert>
+        )}
         <ul aria-label="AI agents" className="flex flex-col divide-y divide-border">
           {agents.map((a) => {
             const s = statusOf(a);
@@ -162,10 +178,10 @@ export function AiAnalysisCard({ caseId, go }: { caseId: string; go: (tab: Works
                 </p>
               )}
             </div>
-            <div className="flex flex-wrap gap-2">
+            {!provisional && <div className="flex flex-wrap gap-2">
               <Button variant="secondary" onClick={() => go('evidence')}>View Evidence Matrix</Button>
               <Button onClick={() => go('human-review')}>Review AI Findings</Button>
-            </div>
+            </div>}
           </div>
         )}
       </div>

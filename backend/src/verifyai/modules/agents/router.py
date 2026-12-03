@@ -26,12 +26,18 @@ _read = require_permission(Permission.DISCREPANCIES_READ)
 _act = require_permission(Permission.REVIEWS_MANAGE)
 
 
+def _auto(request: Request) -> bool:
+    return bool(request.app.state.settings.auto_ai_analysis)
+
+
 @router.get("", response_model=AgentAnalysis)
 def get_analysis(
     case_id: uuid.UUID, request: Request,
     actor: Principal = Depends(_read), db: Session = Depends(get_db),
 ) -> AgentAnalysis:  # fmt: skip
-    return svc.analysis(db, actor, case_id, request.app.state.agent_registry, client_ip(request))
+    return svc.analysis(
+        db, actor, case_id, request.app.state.agent_registry, client_ip(request), _auto(request)
+    )
 
 
 @router.get("/history", response_model=AgentHistory)
@@ -49,7 +55,7 @@ def run_analysis(
     actor: Principal = Depends(_act), db: Session = Depends(get_db),
 ) -> AgentAnalysis:  # fmt: skip
     return svc.run_analysis(
-        db, actor, case_id, request.app.state.agent_registry, client_ip(request)
+        db, actor, case_id, request.app.state.agent_registry, client_ip(request), _auto(request)
     )
 
 
@@ -59,5 +65,6 @@ def retry_agent(
     actor: Principal = Depends(_act), db: Session = Depends(get_db),
 ) -> AgentAnalysis:  # fmt: skip
     return svc.retry(
-        db, actor, case_id, agent, request.app.state.agent_registry, client_ip(request)
+        db, actor, case_id, agent, request.app.state.agent_registry, client_ip(request),
+        _auto(request),
     )

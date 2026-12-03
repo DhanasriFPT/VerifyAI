@@ -1,10 +1,12 @@
 """Builds the comparison input snapshot (``CaseEvidence``) for one case from the database.
 
-Only human-reviewed document values are used:
+Only human-reviewed document values are used (the AI agents may also ask for the values that are
+still waiting for review, to show early results):
 
 * APPROVED -> the original AI value (``from_ai=True``)
+* AUTO_ACCEPTED -> the original AI value, accepted by the system (marked as such)
 * EDITED   -> the analyst's corrected value (``from_ai=False``)
-* EXTRACTION_REJECTED / UNAVAILABLE / PENDING -> no value
+* EXTRACTION_REJECTED / UNAVAILABLE / AUTO_EXCLUDED / PENDING -> no value
 
 Identifiers are masked before they enter the snapshot. The UAN declared by the candidate is
 reduced to its last four digits.
@@ -39,7 +41,7 @@ from verifyai.modules.discrepancies.rules import (
     DocField,
 )
 from verifyai.modules.documents.models import CandidateDocument, DocumentVersion
-from verifyai.modules.intelligence.domain import ReviewStatus
+from verifyai.modules.intelligence.domain import AUTOMATIC_STATUSES, ReviewStatus
 from verifyai.modules.intelligence.models import DocumentAnalysis, ExtractedField
 
 
@@ -47,9 +49,11 @@ def _mask(v: str | None) -> str | None:
     return mask_identifiers(v) if v else v
 
 
-def effective_field(f: ExtractedField) -> DocField:
+def effective_field(f: ExtractedField, *, include_pending: bool = False) -> DocField:
     status = ReviewStatus(f.review_status)
-    if status == ReviewStatus.APPROVED:
+    if status in (ReviewStatus.APPROVED, ReviewStatus.AUTO_ACCEPTED) or (
+        include_pending and status == ReviewStatus.PENDING
+    ):
         value, from_ai = f.value, True
     elif status == ReviewStatus.EDITED:
         value, from_ai = f.reviewed_value, False
@@ -109,6 +113,16 @@ def _current_analyses(
     return out
 
 
+def unchecked_fields(db: Session, case_id: uuid.UUID) -> list[ExtractedField]:
+    """Values (of current document versions) that the system accepted or left out."""
+    return [
+        f
+        for _, _, a in _current_analyses(db, case_id)
+        for f in _fields(db, a)
+        if ReviewStatus(f.review_status) in AUTOMATIC_STATUSES
+    ]
+
+
 def _fields(db: Session, analysis: DocumentAnalysis | None) -> list[ExtractedField]:
     if analysis is None:
         return []
@@ -121,7 +135,9 @@ def _fields(db: Session, analysis: DocumentAnalysis | None) -> list[ExtractedFie
     )
 
 
-def load_case_evidence(db: Session, case_id: uuid.UUID, today: date) -> CaseEvidence:
+def load_case_evidence(
+    db: Session, case_id: uuid.UUID, today: date, *, include_pending: bool = False
+) -> CaseEvidence:
     profile = db.execute(
         select(CandidateProfile).where(CandidateProfile.case_id == case_id)
     ).scalar_one_or_none()
@@ -151,7 +167,10 @@ def load_case_evidence(db: Session, case_id: uuid.UUID, today: date) -> CaseEvid
                 education_id=str(doc.education_id) if doc.education_id else None,
                 analysis_status=a.status if a else None, quality=a.quality if a else None,
                 classified_type=a.classified_type if a else None,
-                fields={f.field_name: effective_field(f) for f in _fields(db, a)},
+                fields={
+                    f.field_name: effective_field(f, include_pending=include_pending)
+                    for f in _fields(db, a)
+                },
             )
         )  # fmt: skip
     return CaseEvidence(

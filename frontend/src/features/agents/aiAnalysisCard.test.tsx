@@ -98,6 +98,15 @@ describe('AI Analysis section', { timeout: 30000 }, () => {
     expect(await screen.findByText(/only run while the case is being reviewed/)).toBeInTheDocument();
   });
 
+  it('marks early results', async () => {
+    const early = { ...run('DISCREPANCY'), provisional: true, findings: [{ id: 'f1', check: 'X', label: 'DISCREPANCY' as const, field_name: null, subject_type: null, subject_id: null, explanation: 'The years differ.', recommendation: null, confidence: null, discrepancy_id: null, evidence: [] }] };
+    const { container } = show(analysis({ DISCREPANCY: { run: early } }));
+    expect(await screen.findByText(/values not yet checked by a person/)).toBeInTheDocument();
+    expect(screen.getByText('The years differ.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Review AI Findings' })).not.toBeInTheDocument();
+    expect(await axeViolations(container)).toEqual([]);
+  });
+
   it('has no run button for people who cannot run it, and is hidden without permission', async () => {
     const first = show(analysis({}, false));
     await row('Report Agent');

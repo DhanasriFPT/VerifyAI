@@ -96,7 +96,7 @@ export interface ComparisonRun {
   id: string;
   run_no: number;
   ruleset_version: string;
-  trigger: 'EXTRACTION_REVIEW_COMPLETED' | 'RERUN';
+  trigger: 'EXTRACTION_REVIEW_COMPLETED' | 'RERUN' | 'AUTOMATIC';
   outcome: PreliminaryOutcome;
   summary: { findings: number; incomplete: number; review_required: number; by_code: Record<string, number> };
   input_digest: string;
@@ -411,6 +411,8 @@ export interface ReportContent {
   ai_disclosure: string;
   /** Present only when the AI agents were run for the case. */
   ai_analysis?: ReportAiAnalysis;
+  /** Only when values were accepted by the system and not checked by a person. */
+  automatic_review?: { notice: string; accepted: number; unclear: Array<{ document_ref: string | null; field: string }> };
 }
 
 export function useReport(caseId: string | undefined, enabled = true) {
@@ -452,6 +454,7 @@ export function useComparisonCommand(caseId: string, command: 'complete' | 'reru
     mutationFn: () => apiFetch<PreliminaryReview>(`/cases/${caseId}/${path}`, { method: 'POST' }),
     onSuccess: (data) => qc.setQueryData(key(caseId), data),
     onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['cases', 'agents', caseId] }); // they run after a comparison
       void qc.invalidateQueries({ queryKey: ['cases', 'detail', caseId] });
       void qc.invalidateQueries({ queryKey: ['cases', 'intelligence', caseId] });
       void qc.invalidateQueries({ queryKey: ['cases', 'activity', caseId] });

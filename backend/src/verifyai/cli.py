@@ -529,6 +529,12 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser(
         "process-documents", help="Run document intelligence for every queued case (worker)"
     )
+    waiting = sub.add_parser(
+        "auto-review-waiting",
+        help="Continue the cases that wait in extraction review automatically, up to a draft "
+        "report (needs consent; decisions people already made are kept)",
+    )
+    waiting.add_argument("--dry-run", action="store_true", help="Only list how many there are")
     export = sub.add_parser(
         "export-demo-documents",
         help="Write the synthetic demo documents (PDFs, photos, scans) to a folder for uploading",
@@ -585,8 +591,36 @@ def main(argv: list[str] | None = None) -> int:
             app.state.document_analyzer,
             app.state.document_storage,
             screening_options(app.state.settings),
+            app.state.agent_registry if app.state.settings.auto_ai_analysis else None,
+            app.state.settings.auto_draft_report,
         )
         print(run_pending(deps))
+        return 0
+
+    if args.command == "auto-review-waiting":
+        from sqlalchemy import create_engine, text
+
+        from verifyai.db.session import set_tenant_context
+        from verifyai.main import create_app
+        from verifyai.modules.discrepancies.automatic import process
+
+        app = create_app()
+        owner = app.state.settings.migration_database_url
+        if owner is None:
+            print("VERIFYAI_MIGRATION_DATABASE_URL is required.", file=sys.stderr)
+            return 2
+        with create_engine(owner.get_secret_value()).connect() as conn:
+            rows = conn.execute(
+                text("SELECT organization_id, id FROM bgv_cases WHERE status = 'EXTRACTION_REVIEW'")
+            ).all()
+        print(f"{len(rows)} case(s) waiting in extraction review")
+        done = 0
+        for org, case in [] if args.dry_run else rows:
+            with app.state.sessionmaker() as db:
+                set_tenant_context(db, org, None)
+                done += process(db, case, app.state.agent_registry)
+                db.commit()
+        print(f"{done} case(s) continued")
         return 0
 
     if args.command == "export-demo-documents":

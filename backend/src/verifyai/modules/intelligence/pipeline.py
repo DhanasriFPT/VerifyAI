@@ -21,6 +21,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from verifyai.db.session import set_tenant_context
+from verifyai.modules.agents.orchestrator import Registry
 from verifyai.modules.audit import service as audit
 from verifyai.modules.audit.service import ActorType, AuditAction, AuditEvent, AuditOutcome
 from verifyai.modules.candidate_portal.service import active_consent
@@ -42,6 +43,10 @@ class ProcessingDeps:
     storage: DocumentStorage
     # Screening settings (trust store, page limits); None = the process settings.
     screening: dict[str, Any] | None = None
+    # The AI agents to run after a case is processed (None: not automatically).
+    agents: Registry | None = None
+    # Also accept values, compare and draft the report (needs ``agents``).
+    draft_report: bool = False
 
 
 class _ConsentWithdrawnError(Exception):
@@ -243,6 +248,25 @@ def _analyze_case(deps: ProcessingDeps, db: Session, case: BgvCase) -> dict[str,
     return summary
 
 
+def _run_agents(deps: ProcessingDeps, db: Session, org_id: uuid.UUID, case_id: uuid.UUID) -> None:
+    """After the processing is saved, so that nothing here can undo it."""
+    from verifyai.modules.agents.service import run_automatic
+    from verifyai.modules.discrepancies.automatic import process
+
+    if not deps.agents:
+        return
+    try:
+        set_tenant_context(db, org_id, None)
+        if deps.draft_report:
+            process(db, case_id, deps.agents)
+        else:
+            run_automatic(db, case_id, deps.agents)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        logger.error("automatic_analysis_failed", extra={"error": type(exc).__name__})
+
+
 def process_case(deps: ProcessingDeps, org_id: uuid.UUID, case_id: uuid.UUID) -> str:
     """Process one queued case. Returns "processed", "blocked_no_consent", "skipped" or "failed"."""
     with deps.sessionmaker() as db:
@@ -261,6 +285,7 @@ def process_case(deps: ProcessingDeps, org_id: uuid.UUID, case_id: uuid.UUID) ->
                 db, _event(org_id, case.id, AuditAction.PROCESSING_COMPLETED, dict(summary))
             )
             db.commit()
+            _run_agents(deps, db, org_id, case_id)
             return "processed"
         except _ConsentWithdrawnError:
             db.rollback()

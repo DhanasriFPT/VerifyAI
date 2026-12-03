@@ -48,15 +48,16 @@ from verifyai.modules.intelligence.service import _case, can_review
 
 
 def _event(
-    actor: Principal, action: AuditAction, case_id: uuid.UUID, ip: str | None,
-    details: dict[str, Any] | None = None, *, actor_type: ActorType = ActorType.USER,
+    actor: Principal | None, action: AuditAction, case_id: uuid.UUID, ip: str | None,
+    details: dict[str, Any] | None = None, *, org: uuid.UUID | None = None,
+    actor_type: ActorType = ActorType.USER,
     outcome: AuditOutcome = AuditOutcome.SUCCESS, entity_type: str = "bgv_case",
     entity_id: uuid.UUID | None = None,
 ) -> AuditEvent:  # fmt: skip
     return AuditEvent(
         action=action, outcome=outcome, actor_type=actor_type,
-        organization_id=actor.organization_id,
-        actor_id=actor.user_id if actor_type == ActorType.USER else None,
+        organization_id=org or (actor.organization_id if actor else None),
+        actor_id=actor.user_id if actor and actor_type == ActorType.USER else None,
         entity_type=entity_type, entity_id=str(entity_id or case_id), case_id=case_id,
         ip_address=ip, details=details,
     )  # fmt: skip
@@ -144,7 +145,7 @@ def preliminary_review(
 
 
 def _persist(
-    db: Session, actor: Principal, case: BgvCase, result: EngineResult, input_digest: str,
+    db: Session, actor: Principal | None, case: BgvCase, result: EngineResult, input_digest: str,
     trigger: str,
 ) -> ComparisonRun:  # fmt: skip
     run_no = (
@@ -157,7 +158,7 @@ def _persist(
         organization_id=case.organization_id, case_id=case.id, run_no=run_no,
         ruleset_version=result.ruleset_version, trigger=trigger, outcome=result.outcome.value,
         summary=result.summary(), matrix=result.matrix(), input_digest=input_digest,
-        triggered_by=actor.user_id,
+        triggered_by=actor.user_id if actor else None,
     )  # fmt: skip
     db.add(run)
     db.flush()
@@ -201,7 +202,7 @@ def _field_regions(db: Session, findings: Any) -> dict[str, Any]:
 
 
 def _run(
-    db: Session, actor: Principal, case: BgvCase, ip: str | None, trigger: str
+    db: Session, actor: Principal | None, case: BgvCase, ip: str | None, trigger: str
 ) -> ComparisonRun:
     if active_consent(db, case.id) is None:
         raise ConsentRequiredError(
@@ -220,7 +221,8 @@ def _run(
                 "ruleset_version": result.ruleset_version, "outcome": result.outcome.value,
                 "previous_outcome": previous, "findings": summary["findings"],
                 "by_code": summary["by_code"], "input_digest": run.input_digest},
-               actor_type=ActorType.SYSTEM, entity_type="comparison_run", entity_id=run.id),
+               org=case.organization_id, actor_type=ActorType.SYSTEM,
+               entity_type="comparison_run", entity_id=run.id),
     )  # fmt: skip
     return run
 

@@ -43,6 +43,7 @@ class AgentRunOut(BaseModel):
     model: str | None
     started_at: datetime
     completed_at: datetime
+    provisional: bool  # some values were not yet checked by a person
     outdated: bool  # the case information changed after this run
     findings: list[AgentFindingOut]
 
@@ -60,4 +61,5 @@ class AgentOut(BaseModel):
 class AgentAnalysis(BaseModel):
     notice: str = ANALYSIS_NOTICE
     can_run: bool
+    values_unchecked: bool = False  # values were accepted automatically
     agents: list[AgentOut]

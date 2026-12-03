@@ -217,7 +217,10 @@ class PreliminaryReport(UUIDPrimaryKey, Base):
     outcome: Mapped[str] = mapped_column(String(32), nullable=False)
     content: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
-    generated_by: Mapped[uuid.UUID] = _user_col()
+    # None: drafted by the system.
+    generated_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id")
+    )
     created_at: Mapped[datetime] = _created()
 
 

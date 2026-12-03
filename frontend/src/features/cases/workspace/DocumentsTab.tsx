@@ -93,6 +93,8 @@ const FIELD_REVIEW: Record<FieldReviewStatus, { label: string; tone: StatusTone 
   EDITED: { label: 'Corrected by analyst', tone: 'ok' },
   EXTRACTION_REJECTED: { label: 'Extraction rejected', tone: 'review' },
   UNAVAILABLE: { label: 'Not in document', tone: 'incomplete' },
+  AUTO_ACCEPTED: { label: 'Accepted automatically', tone: 'neutral' },
+  AUTO_EXCLUDED: { label: 'Could not be read clearly', tone: 'incomplete' },
 };
 
 type Panel = { kind: 'preview' | 'extraction' | 'history'; doc: StaffDocument } | null;

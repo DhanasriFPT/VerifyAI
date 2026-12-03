@@ -35,6 +35,7 @@ from verifyai.modules.identity.permissions import Permission, RoleCode
 from verifyai.modules.identity.service import Principal
 from verifyai.modules.intelligence.domain import (
     ACTION_RESULT,
+    AUTOMATIC_STATUSES,
     FIELD_SPECS,
     FieldKind,
     ReviewAction,
@@ -89,6 +90,18 @@ def can_review(actor: Principal, case: BgvCase) -> bool:
     if Permission.REVIEWS_MANAGE not in actor.permissions:
         return False
     return RoleCode.ADMIN.value in actor.roles or actor.user_id == case.assigned_analyst_id
+
+
+def _fields_open(db: Session, case: BgvCase) -> bool:
+    """Values can be reviewed in extraction review, and corrected after the system accepted them
+    (until the first decision on a finding)."""
+    if case.status == CaseStatus.EXTRACTION_REVIEW.value:
+        return True
+    if case.status != CaseStatus.PRELIMINARY_REVIEW.value:
+        return False
+    from verifyai.modules.discrepancies.automatic import was_automatic
+
+    return was_automatic(db, case.id)
 
 
 def _current_version(db: Session, doc_id: uuid.UUID) -> DocumentVersion | None:
@@ -150,7 +163,11 @@ def case_intelligence(db: Session, actor: Principal, case_id: uuid.UUID) -> Case
                 type_mismatch=_mismatch(a) if a else False,
                 fields_total=len(fields),
                 fields_found=sum(1 for f in fields if f.value is not None),
-                fields_reviewed=sum(1 for f in fields if f.review_status != ReviewStatus.PENDING),
+                fields_reviewed=sum(
+                    1 for f in fields
+                    if f.review_status != ReviewStatus.PENDING
+                    and f.review_status not in AUTOMATIC_STATUSES
+                ),
             )
         )  # fmt: skip
     return CaseIntelligence(
@@ -255,7 +272,7 @@ def document_analysis(
     )  # fmt: skip
     return DocumentAnalysisDetail(
         case_status=CaseStatus(case.status),
-        can_review=can_review(actor, case) and case.status == CaseStatus.EXTRACTION_REVIEW.value,
+        can_review=can_review(actor, case) and _fields_open(db, case),
         document=AnalysedDocument(
             id=doc.id, document_type=etype, label=EVIDENCE_CATALOGUE[etype][1],
             version_id=version.id, version_no=version.version_no,
@@ -308,7 +325,7 @@ def review_field(
     case = _case(db, case_id, lock=True)
     if not can_review(actor, case):
         _deny(db, actor, case, ip, "assigned_analyst_or_admin")
-    if case.status != CaseStatus.EXTRACTION_REVIEW.value:
+    if not _fields_open(db, case):
         raise InvalidStateError("Extracted fields can only be reviewed during extraction review.")
     field = db.execute(
         select(ExtractedField).where(ExtractedField.id == field_id).with_for_update()

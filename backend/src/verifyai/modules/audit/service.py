@@ -132,6 +132,7 @@ class AuditAction(StrEnum):
     ANALYSIS_VIEWED = "analysis.viewed"
     FIELD_REVIEWED = "field.reviewed"
     # Preliminary comparison (deterministic rules)
+    FIELDS_AUTO_ACCEPTED = "fields.accepted_automatically"
     EXTRACTION_REVIEW_COMPLETED = "extraction_review.completed"
     COMPARISON_COMPLETED = "comparison.completed"
     PRELIMINARY_REVIEW_VIEWED = "preliminary_review.viewed"

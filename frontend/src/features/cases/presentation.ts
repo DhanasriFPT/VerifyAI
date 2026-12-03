@@ -133,6 +133,8 @@ export function toTimelineItem(item: ActivityItem): TimelineItem {
       return { ...base, title: 'Automated reading not started: consent not active' };
     case 'field.reviewed':
       return { ...base, title: `Extracted field reviewed: ${String(d.field_name)}`, description: d.action ? `Decision: ${String(d.action).toLowerCase()}` : undefined };
+    case 'fields.accepted_automatically':
+      return { ...base, title: 'Extracted values accepted automatically', description: `${String(d.accepted)} accepted · ${String(d.not_clear)} could not be read clearly` };
     case 'extraction_review.completed':
       return { ...base, title: 'Extraction review completed' };
     case 'comparison.completed': {

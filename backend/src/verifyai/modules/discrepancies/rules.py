@@ -513,7 +513,9 @@ class _Engine:
                         DiscrepancyCode.MISSING_FIELD, Impact.INCOMPLETE, subject, row_key,
                         f"{ROW_LABELS[row_key]} was not available in the {doc.label.lower()}"
                         + (" (marked by the analyst as not in the document or not usable)."
-                           if f is not None and f.review_status != "PENDING" else "."),
+                           if f is not None and f.review_status not in ("PENDING", "AUTO_EXCLUDED")
+                           else " (it could not be read clearly)."
+                           if f is not None and f.review_status == "AUTO_EXCLUDED" else "."),
                         [self._doc(doc, f), *( [self._declared(entity_type, subject[1], row_key,
                          declared_display)] if declared is not None else [])],
                         f"{rule}.MISSING_FIELD",

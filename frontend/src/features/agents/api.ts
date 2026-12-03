@@ -47,6 +47,8 @@ export interface AgentRun {
   completed_at: string;
   /** The case information changed after this run. */
   outdated: boolean;
+  /** Early result: some values were not yet checked by a person. */
+  provisional?: boolean;
   findings: AgentFinding[];
 }
 
@@ -63,6 +65,7 @@ export interface AgentInfo {
 export interface AgentAnalysis {
   notice: string;
   can_run: boolean;
+  values_unchecked?: boolean;
   agents: AgentInfo[];
 }
 

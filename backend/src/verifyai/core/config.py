@@ -109,6 +109,12 @@ class Settings(BaseSettings):
     # Document intelligence: process a case in the API process right after the candidate submits.
     # Set false when a separate worker runs `python -m verifyai.cli process-documents`.
     process_documents_inline: bool = True
+    # Run the AI agents without a click: after the documents are read (early results, marked as
+    # such) and again after every comparison. False: staff start the agents themselves.
+    auto_ai_analysis: bool = True
+    # Also accept the clearly read values, compare them and write a draft report without a click
+    # (needs auto_ai_analysis). A person still approves the report.
+    auto_draft_report: bool = True
     # Case assistant: questions per user per window (in-process limiter, see core.rate_limit).
     assistant_max_questions: int = Field(default=30, ge=1, le=1000)
     assistant_window_seconds: int = Field(default=300, ge=10)

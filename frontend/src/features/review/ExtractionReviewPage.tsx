@@ -253,7 +253,7 @@ export function ExtractionReviewPage() {
       />      {!d.can_review && (
         <Alert tone="info" className="mb-4">
           You can view these results. Only the case's assigned analyst or an administrator can record review decisions,
-          and only while the case is in extraction review.
+          and only before the first finding is decided.
         </Alert>
       )}
       {!a ? (

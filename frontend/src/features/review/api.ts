@@ -167,6 +167,9 @@ export function useReviewField(caseId: string) {
       void qc.invalidateQueries({ queryKey: ['cases', 'analysis', caseId] });
       void qc.invalidateQueries({ queryKey: ['cases', 'intelligence', caseId] });
       void qc.invalidateQueries({ queryKey: ['cases', 'activity', caseId] });
+      // A correction in an automatically processed case compares again and drafts a new report.
+      for (const k of ['agents', 'report', 'preliminary-review', 'detail'])
+        void qc.invalidateQueries({ queryKey: ['cases', k, caseId] });
     },
   });
 }

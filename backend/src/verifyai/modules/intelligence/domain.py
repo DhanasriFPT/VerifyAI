@@ -47,6 +47,12 @@ class ReviewStatus(StrEnum):
     EDITED = "EDITED"
     EXTRACTION_REJECTED = "EXTRACTION_REJECTED"
     UNAVAILABLE = "UNAVAILABLE"
+    # Set by the system, never by a person:
+    AUTO_ACCEPTED = "AUTO_ACCEPTED"  # clearly read; used, not individually checked
+    AUTO_EXCLUDED = "AUTO_EXCLUDED"  # not read clearly; not used
+
+
+AUTOMATIC_STATUSES = frozenset({ReviewStatus.AUTO_ACCEPTED, ReviewStatus.AUTO_EXCLUDED})
 
 
 class ReviewAction(StrEnum):

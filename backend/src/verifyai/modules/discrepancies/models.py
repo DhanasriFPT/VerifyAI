@@ -36,7 +36,7 @@ def _in(values: Any) -> str:
     return ", ".join(f"'{v.value}'" for v in values)
 
 
-RUN_TRIGGERS = ("EXTRACTION_REVIEW_COMPLETED", "RERUN")
+RUN_TRIGGERS = ("EXTRACTION_REVIEW_COMPLETED", "RERUN", "AUTOMATIC")
 
 
 class ComparisonRun(UUIDPrimaryKey, Base):
@@ -62,8 +62,9 @@ class ComparisonRun(UUIDPrimaryKey, Base):
     summary: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     matrix: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     input_digest: Mapped[str] = mapped_column(String(64), nullable=False)
-    triggered_by: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
+    # None: started by the system.
+    triggered_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id")
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()"), nullable=False

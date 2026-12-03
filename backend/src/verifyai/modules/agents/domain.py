@@ -69,6 +69,7 @@ TWO_SOURCE_LABELS = frozenset(
 class RunTrigger(StrEnum):
     RUN = "RUN"
     RETRY = "RETRY"
+    AUTO = "AUTO"  # started by the system, not by a person
 
 
 def downstream(agent: AgentType) -> frozenset[AgentType]:

@@ -29,7 +29,11 @@ def ai_analysis(
 ) -> dict[str, Any] | None:
     run = db.execute(
         select(AgentRun)
-        .where(AgentRun.case_id == case.id, AgentRun.agent_type == AgentType.REPORT.value)
+        .where(
+            AgentRun.case_id == case.id,
+            AgentRun.agent_type == AgentType.REPORT.value,
+            AgentRun.provisional.is_(False),  # reports use checked values only
+        )
         .order_by(AgentRun.analysis_no.desc())
         .limit(1)
     ).scalar_one_or_none()
