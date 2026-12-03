@@ -85,3 +85,39 @@ def test_integration_secrets_are_redacted(raw: str) -> None:
 
 def test_ordinary_numbers_are_not_redacted() -> None:
     assert mask_text("amount 1000.50, version 1000.2") == "amount 1000.50, version 1000.2"
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "89624033-7525-4a2a-b249-ca0b6373d400",  # parts look like identity numbers
+        "be1f2774-6519-4124-bd17-24f0b2754538",
+        "d7b738a4-d67a-4869-9209-0292ca7de373",
+        "12345678-1234-1234-1234-123456789012",
+        "a123456789012b" + "c" * 50,
+    ],
+)
+def test_record_ids_and_digests_are_not_masked(reference: str) -> None:
+    assert mask_text(reference) == reference
+    path = f"/api/v1/cases/{reference}/agents"
+    assert mask_text(path) == path
+    assert sanitize({"run_id": reference}) == {"run_id": reference}
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "123412341234",
+        "1234-1234-1234",
+        "1234 1234 1234",
+        "+91 98765 43210",
+        "9876543210",
+        "ABCDE1234F",
+        "someone@example.com",
+        "x-12345678-1234-1234-1234-123456789012",  # not exactly a record id
+    ],
+)
+def test_personal_numbers_next_to_a_record_id_are_still_masked(text: str) -> None:
+    rid = "89624033-7525-4a2a-b249-ca0b6373d400"
+    masked = mask_text(f"case {rid} note {text} end {rid}")
+    assert masked.count(rid) == 2 and text not in masked
