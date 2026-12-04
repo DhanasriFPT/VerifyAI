@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, Depends, FastAPI
 
 from verifyai import __version__
-from verifyai.ai.factory import build_ai_provider
+from verifyai.ai.factory import build_ai_provider, build_chat_provider
 from verifyai.ai.gateway import AIGateway
 from verifyai.ai.mock import MockAIProvider
 from verifyai.core.config import Settings, get_settings
@@ -31,6 +31,9 @@ from verifyai.modules.candidate_portal.router import router as candidate_router
 from verifyai.modules.candidates.router import router as candidates_router
 from verifyai.modules.cases.management_router import router as cases_router
 from verifyai.modules.cases.router import router as dashboard_router
+from verifyai.modules.chat.admin_router import router as chat_admin_router
+from verifyai.modules.chat.candidate_router import router as candidate_chat_router
+from verifyai.modules.chat.router import router as chat_router
 from verifyai.modules.discrepancies.explanations import (
     register_mock_handlers as register_explanation_handlers,
 )
@@ -50,6 +53,7 @@ from verifyai.modules.intelligence.analysis import DocumentAnalyzer
 from verifyai.modules.intelligence.mock_handlers import register_mock_handlers
 from verifyai.modules.intelligence.ocr import CompositeOcrEngine, build_image_ocr
 from verifyai.modules.intelligence.router import router as intelligence_router
+from verifyai.modules.knowledge.router import router as knowledge_router
 from verifyai.modules.reports.router import router as reports_router
 from verifyai.modules.screening.router import router as screening_router
 from verifyai.modules.templates.router import router as templates_router
@@ -100,6 +104,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         register_explanation_handlers(provider)  # deterministic discrepancy explanations
         register_assistant_handlers(provider)  # deterministic grounded case answers
     app.state.ai_gateway = AIGateway(provider)
+    chat_provider = build_chat_provider(settings)
+    app.state.chat_gateway = AIGateway(chat_provider) if chat_provider else None
     app.state.agent_registry = build_registry()
     app.state.document_analyzer = DocumentAnalyzer(
         app.state.ai_gateway,
@@ -108,6 +114,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.notifier = build_notifier(settings)
     app.state.assistant_limiter = SlidingWindowLimiter(
         settings.assistant_max_questions, settings.assistant_window_seconds
+    )
+    app.state.chat_ip_limiter = SlidingWindowLimiter(
+        settings.chat_ip_max_requests, settings.chat_window_seconds
     )
     app.state.invitation_ip_limiter = SlidingWindowLimiter(
         settings.invitation_accept_ip_max_attempts, settings.invitation_accept_ip_window_seconds
@@ -139,13 +148,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         dashboard_router, candidates_router, cases_router, documents_router,
         intelligence_router, discrepancies_router, review_router, reports_router,
         screening_router, templates_router, worklists_router, assistant_router, users_router,
-        audit_router, integrations_router, agents_router,
+        audit_router, integrations_router, agents_router, chat_router,
+        knowledge_router, chat_admin_router,
     ):  # fmt: skip
         protected.include_router(r)
     api.include_router(protected)
     # Candidate portal: separate, case-scoped candidate sessions (never staff sessions).
     candidate = APIRouter(dependencies=[Depends(current_candidate)])
     candidate.include_router(candidate_router)
+    candidate.include_router(candidate_chat_router)
     api.include_router(candidate)
     app.include_router(api)
     # The webhook path named in the Zoho integration specification, as an alias of the same

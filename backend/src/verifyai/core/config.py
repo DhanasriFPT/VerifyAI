@@ -119,6 +119,26 @@ class Settings(BaseSettings):
     assistant_max_questions: int = Field(default=30, ge=1, le=1000)
     assistant_window_seconds: int = Field(default=300, ge=10)
 
+    # VerifyAI Assistant (chat): on/off, questions per person per window (counted in the
+    # database), requests per source IP per window (in-process), and the longest message.
+    chat_enabled: bool = True
+    chat_max_messages: int = Field(default=30, ge=1, le=1000)
+    chat_window_seconds: int = Field(default=300, ge=10, le=86400)
+    chat_ip_max_requests: int = Field(default=300, ge=1, le=10000)
+    chat_message_max_chars: int = Field(default=1000, ge=50, le=4000)
+    # Guides: share of the question's words a part must contain, and how many parts are quoted.
+    chat_knowledge_threshold: float = Field(default=0.6, gt=0, le=1)
+    chat_knowledge_max_parts: int = Field(default=3, ge=1, le=10)
+    # Explanations in the chat: "rules" (no model, default) or "ollama" (a free local model that
+    # must be installed separately; on this machine unless remote use is explicitly allowed).
+    chat_ai_provider: Literal["rules", "ollama"] = "rules"
+    chat_ollama_url: str = "http://127.0.0.1:11434"
+    chat_ollama_model: str | None = None
+    chat_ollama_allow_remote: bool = False
+    chat_ai_timeout_seconds: float = Field(default=60, gt=0, le=300)
+    chat_ai_max_output_tokens: int = Field(default=800, ge=50, le=4000)
+    chat_ai_max_concurrent: int = Field(default=1, ge=1, le=16)
+
     # Zoho People integration (OAuth 2.0). Optional: the integration stays "Not configured"
     # until the client id, secret and redirect URI are set. Both ZOHO_* and VERIFYAI_ZOHO_*
     # names are accepted. Secrets are never logged or returned by the API.

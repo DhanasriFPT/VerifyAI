@@ -153,6 +153,15 @@ class AuditAction(StrEnum):
     REPORT_APPROVED = "report.approved"
     # Case assistant
     ASSISTANT_ANSWERED = "assistant.answered"
+    # VerifyAI Assistant (chat). Never the text of a question or answer.
+    CHAT_STARTED = "chat.started"
+    CHAT_ANSWERED = "chat.answered"
+    CHAT_ARCHIVED = "chat.archived"
+    CHAT_FEEDBACK = "chat.feedback"
+    # Guides the assistant may quote.
+    KNOWLEDGE_ADDED = "knowledge.added"
+    KNOWLEDGE_APPROVED = "knowledge.approved"
+    KNOWLEDGE_RETIRED = "knowledge.retired"
 
 
 @dataclass(frozen=True)

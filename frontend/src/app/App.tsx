@@ -25,6 +25,7 @@ import { ImportFromZohoPage } from '../features/integrations/ImportFromZohoPage'
 import { IntegrationsPage } from '../features/integrations/IntegrationsPage';
 import { ZohoCallbackPage } from '../features/integrations/ZohoCallbackPage';
 import { ZohoPeoplePage } from '../features/integrations/ZohoPeoplePage';
+import { KnowledgePage } from '../features/knowledge/KnowledgePage';
 import { ExtractionReviewPage } from '../features/review/ExtractionReviewPage';
 import { HumanReviewPage } from '../features/review/HumanReviewPage';
 import { AppShell } from '../features/shell/AppShell';
@@ -51,6 +52,7 @@ const PAGES: Record<string, () => JSX.Element> = {
   '/templates': () => <TemplatesPage />,
   '/documents': () => <DocumentsListPage />,
   '/discrepancies': () => <DiscrepanciesListPage />,
+  '/knowledge': () => <KnowledgePage />,
   '/integrations': () => <IntegrationsPage />,
 };
 

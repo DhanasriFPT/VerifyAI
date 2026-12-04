@@ -19,6 +19,7 @@ class AITask(StrEnum):
     EXPLAIN_DISCREPANCY = "explain_discrepancy"
     DRAFT_PRELIMINARY_REPORT = "draft_preliminary_report"
     ANSWER_CASE_QUESTION = "answer_case_question"
+    CHAT_EXPLANATION = "chat_explanation"
 
 
 class AIError(Exception):
@@ -72,6 +73,7 @@ class AIResponse:
     prompt_version: str
     input_sha256: str
     latency_ms: float
+    token_usage: dict[str, int] | None = None
 
 
 class AIProvider(ABC):
@@ -83,6 +85,13 @@ class AIProvider(ABC):
     @abstractmethod
     def generate(self, request: AIRequest) -> AIResponse:
         """Return JSON-like output for ``request``. Must not perform side effects."""
+
+    def health_check(self) -> bool:
+        """Whether the provider can answer now. Offline providers always can."""
+        return True
+
+    def get_model_metadata(self) -> dict[str, str]:
+        return {"provider": self.name, "model_id": self.model_id}
 
 
 UNTRUSTED_OPEN = "<untrusted_document>"

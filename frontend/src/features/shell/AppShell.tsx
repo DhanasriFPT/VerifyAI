@@ -1,9 +1,10 @@
 import { ChevronsLeft, ChevronsRight, Menu as MenuIcon, ShieldCheck } from 'lucide-react';
 import { useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useMatch } from 'react-router-dom';
 import { Drawer } from '../../design-system';
 import { cn } from '../../lib/cn';
-import { hasAnyPermission, useMe } from '../auth/useAuth';
+import { hasAnyPermission, hasPermission, useMe } from '../auth/useAuth';
+import { VerifyAIChat } from '../chat/VerifyAIChat';
 import { Breadcrumbs } from './Breadcrumbs';
 import { NAV_GROUPS, NAV_ITEMS, type NavItem } from './navigation';
 import { Notifications } from './Notifications';
@@ -123,6 +124,7 @@ function Brand({ compact = false }: { compact?: boolean }) {
 
 export function AppShell() {
   const me = useMe().data;
+  const onCase = useMatch('/cases/:caseId/*')?.params.caseId;
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const toggle = () =>
@@ -203,6 +205,7 @@ export function AppShell() {
           </div>
         </main>
       </div>
+      {hasPermission(me, 'chat:access') && <VerifyAIChat mode="staff" pageCaseId={onCase && onCase !== 'new' ? onCase : null} />}
     </div>
   );
 }

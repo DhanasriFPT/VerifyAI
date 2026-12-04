@@ -475,6 +475,11 @@ _VIEW_ACTIONS = frozenset(
         AuditAction.CANDIDATE_SUBMISSION_VIEWED.value,
         AuditAction.ANALYSIS_VIEWED.value,
         AuditAction.AGENT_ANALYSIS_VIEWED.value,
+        # Asking the assistant is like viewing: in the audit log, not on the case timeline.
+        AuditAction.CHAT_STARTED.value,
+        AuditAction.CHAT_ANSWERED.value,
+        AuditAction.CHAT_ARCHIVED.value,
+        AuditAction.CHAT_FEEDBACK.value,
         # Internal invitation steps: in the audit log, but the timeline shows the outcome
         # (sent / send failed / accepted / rejected) instead.
         AuditAction.INVITATION_CREATED.value,

@@ -19,7 +19,10 @@ USER_KEY = "user_id"
 
 
 def build_engine(url: str) -> Engine:
-    return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=10)
+    return create_engine(
+        # Error texts must not quote values (names, chat messages, ...) in a log.
+        url, pool_pre_ping=True, pool_size=5, max_overflow=10, hide_parameters=True
+    )
 
 
 def build_sessionmaker(engine: Engine) -> sessionmaker[Session]:

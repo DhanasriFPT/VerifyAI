@@ -25,6 +25,7 @@ const ALL_NAV = [
   'Discrepancies',
   'Reference Templates',
   'Users and Roles',
+  'Assistant Guides',
   'Integrations',
   'Audit Trail',
 ];

@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { BACKEND_DIR, backendEnv, DEMO } from './env';
 
 const PASSWORD = backendEnv('VERIFYAI_SEED_PASSWORD');
-const MAILBOX = resolve(BACKEND_DIR, 'storage', 'dev-mailbox');
+const MAILBOX = process.env.VERIFYAI_DEV_MAILBOX_DIR ?? resolve(BACKEND_DIR, 'storage', 'dev-mailbox');
 
 export async function signIn(page: Page, email: string) {
   await page.goto('/login');

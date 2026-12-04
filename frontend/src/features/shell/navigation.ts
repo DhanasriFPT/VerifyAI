@@ -1,4 +1,5 @@
 import {
+  BookOpen,
   Briefcase,
   ClipboardCheck,
   FileBarChart,
@@ -111,6 +112,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: UserCog,
     permission: 'users:read',
     description: 'Staff accounts, roles and invitations.',
+    group: 'Administration',
+  },
+  {
+    to: '/knowledge',
+    label: 'Assistant Guides',
+    icon: BookOpen,
+    permission: 'knowledge:manage',
+    description: 'Approved texts the VerifyAI Assistant may quote.',
     group: 'Administration',
   },
   {

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Alert, Button, Card, DetailList, ErrorState, LoadingState, Modal } from '../../design-system';
 import { formatDateTime } from '../../lib/format';
 import { problemMessage } from '../../lib/problems';
+import { VerifyAIChat } from '../chat/VerifyAIChat';
 import { candidateApi, OVERVIEW_KEY, useCandidateAction, useOverview, type Overview } from './api';
 import { ClarificationStep } from './ClarificationStep';
 import { ConsentStep } from './ConsentStep';
@@ -217,6 +218,7 @@ export function CandidatePortalPage() {
         Hello {o.candidate_name}. {o.organization_name} has asked you to provide information and documents.
       </p>
       <StageView overview={o} />
+      <VerifyAIChat mode="candidate" />
     </PortalFrame>
   );
 }

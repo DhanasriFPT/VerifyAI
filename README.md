@@ -265,6 +265,11 @@ npx playwright test
 - Migrations are additive; destructive downgrades refuse to run unless
   `VERIFYAI_ALLOW_DESTRUCTIVE_DOWNGRADE=1` is set on a disposable database.
 
+## VerifyAI Assistant (chat)
+
+"Ask VerifyAI" answers questions about cases and quotes approved guides, per role and with sources.
+It works without an AI model. See [docs/verifyai-assistant.md](docs/verifyai-assistant.md).
+
 ## AI layer
 
 Business code depends only on the `AIProvider` interface and `AIGateway`

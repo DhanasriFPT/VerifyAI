@@ -34,6 +34,12 @@ class Permission(StrEnum):
     REVIEWS_MANAGE = "reviews:manage"
     DISCREPANCIES_READ = "discrepancies:read"
     ASSISTANT_USE = "assistant:use"
+    # Ask the VerifyAI Assistant. What it may answer depends on the case permissions of the person.
+    CHAT_ACCESS = "chat:access"
+    # Health and usage numbers of the assistant (no case content).
+    CHAT_MANAGE = "chat:manage"
+    # Guides the assistant may quote: add, approve, retire.
+    KNOWLEDGE_MANAGE = "knowledge:manage"
     REPORTS_READ = "reports:read"
     USERS_READ = "users:read"
     USERS_MANAGE = "users:manage"
@@ -52,7 +58,9 @@ STAFF_ROLES = frozenset(
     {RoleCode.ADMIN, RoleCode.HR_RECRUITER, RoleCode.BGV_ANALYST, RoleCode.AUDITOR}
 )
 
-_STAFF_BASE = frozenset({Permission.STAFF_PORTAL, Permission.DASHBOARD_VIEW})
+_STAFF_BASE = frozenset(
+    {Permission.STAFF_PORTAL, Permission.DASHBOARD_VIEW, Permission.CHAT_ACCESS}
+)
 
 ROLE_PERMISSIONS: dict[RoleCode, frozenset[Permission]] = {
     # Administrators manage users/configuration and can see every work area.

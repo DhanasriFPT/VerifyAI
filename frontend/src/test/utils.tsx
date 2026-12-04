@@ -40,10 +40,10 @@ export async function axeViolations(container: Element) {
 }
 
 const ALL_PERMISSIONS = [
-  'staff_portal:access', 'dashboard:view', 'queues:view', 'candidates:read', 'candidates:manage', 'candidates:import',
+  'staff_portal:access', 'chat:access', 'dashboard:view', 'queues:view', 'candidates:read', 'candidates:manage', 'candidates:import',
   'cases:read', 'cases:manage', 'documents:read', 'reviews:read', 'reviews:manage', 'discrepancies:read', 'assistant:use', 'reports:read',
   'users:read', 'users:manage', 'audit:read', 'templates:read', 'templates:manage', 'integrations:read', 'integrations:manage',
-  'integrations:sync',
+  'integrations:sync', 'knowledge:manage', 'chat:manage',
 ];
 
 const base = { organization: { id: 'o1', name: 'Demo Tenant (Synthetic)' } };
@@ -60,7 +60,7 @@ export const ME_HR = {
   user: { id: 'u2', email: 'hr@demo.example.com', full_name: 'Synthetic HR' },
   roles: ['HR_RECRUITER'],
   permissions: [
-    'staff_portal:access', 'dashboard:view', 'candidates:read', 'candidates:manage', 'candidates:import',
+    'staff_portal:access', 'chat:access', 'dashboard:view', 'candidates:read', 'candidates:manage', 'candidates:import',
     'cases:read', 'cases:manage', 'reports:read', 'integrations:sync',
   ],
 };
@@ -70,7 +70,7 @@ export const ME_ANALYST = {
   user: { id: 'u3', email: 'analyst@demo.example.com', full_name: 'Synthetic Analyst' },
   roles: ['BGV_ANALYST'],
   permissions: [
-    'staff_portal:access', 'dashboard:view', 'queues:view', 'candidates:read', 'cases:read',
+    'staff_portal:access', 'chat:access', 'dashboard:view', 'queues:view', 'candidates:read', 'cases:read',
     'documents:read', 'reviews:read', 'reviews:manage', 'discrepancies:read', 'assistant:use', 'reports:read',
     'templates:read', 'templates:manage',
   ],
@@ -81,7 +81,7 @@ export const ME_AUDITOR = {
   user: { id: 'u4', email: 'auditor@demo.example.com', full_name: 'Synthetic Auditor' },
   roles: ['AUDITOR'],
   permissions: [
-    'staff_portal:access', 'dashboard:view', 'cases:read', 'documents:read', 'discrepancies:read',
+    'staff_portal:access', 'chat:access', 'dashboard:view', 'cases:read', 'documents:read', 'discrepancies:read',
     'reports:read', 'audit:read', 'templates:read', 'integrations:read',
   ],
 };

@@ -96,7 +96,13 @@ export function Drawer({
   footer,
   side = 'right',
   size = 'md',
-}: OverlayProps & { side?: 'left' | 'right'; size?: 'md' | 'lg' | 'xl' }) {
+  scrollBody = false,
+}: OverlayProps & {
+  side?: 'left' | 'right';
+  size?: 'md' | 'lg' | 'xl';
+  /** Only the content scrolls; the title and footer stay in view. */
+  scrollBody?: boolean;
+}) {
   const focus = useReturnFocus();
   const width = { md: 'max-w-md', lg: 'max-w-2xl', xl: 'max-w-4xl' }[size];
   return (
@@ -112,7 +118,12 @@ export function Drawer({
           )}
         >
           <Header title={title} description={description} />
-          <div className="flex-1 text-body text-ink">{children}</div>
+          <div
+            className={cn('flex-1 text-body text-ink', scrollBody && 'focus-ring min-h-0 overflow-y-auto')}
+            {...(scrollBody ? { tabIndex: 0, role: 'region', 'aria-label': `${title} content` } : {})}
+          >
+            {children}
+          </div>
           {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-border pt-4">{footer}</div>}
         </Dialog.Content>
       </Dialog.Portal>

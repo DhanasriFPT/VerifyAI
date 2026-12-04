@@ -91,6 +91,7 @@ and `backend/.env.example`).
 | `LOGIN_MAX_FAILURES` / `LOGIN_LOCKOUT_MINUTES` | no | 5 / 15 | Per-account lockout (database) |
 | `LOGIN_IP_MAX_ATTEMPTS` / `LOGIN_IP_WINDOW_SECONDS` | no | 20 / 300 | Per-IP limiter (in-process) |
 | `ASSISTANT_MAX_QUESTIONS` / `ASSISTANT_WINDOW_SECONDS` | no | 30 / 300 | Case assistant per-user limiter |
+| `CHAT_*` | no | see [verifyai-assistant.md](verifyai-assistant.md) | VerifyAI Assistant: limits, guides and the optional local model (off by default) |
 | `LOG_LEVEL` / `LOG_JSON` | no | `INFO` / `true` | Structured JSON logs with request ids; identifiers are masked |
 | `SEED_PASSWORD` | demo only | - | Password for synthetic demo users (min 12 characters) |
 
